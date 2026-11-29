@@ -1,0 +1,159 @@
+name: Terraform
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.17.2"
+  AWS_REGION: us-east-1
+  TF_ENV: dev
+
+defaults:
+  run:
+    shell: bash
+    working-directory: infra
+
+jobs:
+  # ---------------------------------------------------------------
+  # 1. Validación: formato y sintaxis, sin credenciales de AWS
+  # ---------------------------------------------------------------
+  validate:
+    name: Validar Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Formato
+        run: terraform fmt -check -recursive
+
+      - name: Init sin backend
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
+
+  # ---------------------------------------------------------------
+  # 2. Plan contra dev: muestra qué cambiaría en AWS
+  # ---------------------------------------------------------------
+  plan:
+    name: Plan (dev)
+    needs: validate
+    runs-on: ubuntu-latest
+    concurrency:
+      group: terraform-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Credenciales del Learner Lab
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Init
+        run: terraform init -input=false -backend-config=envs/${TF_ENV}.backend.hcl
+
+      - name: Plan
+        run: |
+          terraform plan -input=false -no-color \
+            -var-file=envs/${TF_ENV}.tfvars \
+            -out=${TF_ENV}.tfplan | tee plan.txt
+
+      - name: Resumen del plan
+        run: |
+          {
+            echo "## Terraform plan (${TF_ENV})"
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comentar el plan en el PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('infra/plan.txt', 'utf8');
+            const body = '## Terraform plan (dev)\n```\n' + plan.slice(-60000) + '\n```';
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
+
+      - name: Guardar el plan
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-dev
+          path: infra/dev.tfplan
+          retention-days: 1
+
+  # ---------------------------------------------------------------
+  # 3. Apply en dev: solo en main, aplica el plan guardado
+  # ---------------------------------------------------------------
+  apply:
+    name: Apply (dev)
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: dev
+    concurrency:
+      group: terraform-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Credenciales del Learner Lab
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Init
+        run: terraform init -input=false -backend-config=envs/${TF_ENV}.backend.hcl
+
+      - name: Descargar el plan revisado
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-dev
+          path: infra
+
+      - name: Apply
+        run: terraform apply -input=false ${TF_ENV}.tfplan
