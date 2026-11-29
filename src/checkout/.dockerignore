@@ -1,0 +1,15 @@
+# DOCK-7: el contexto no debe llevar dependencias locales ni el repositorio.
+# .yarn y .yarnrc.yml sí entran: el Dockerfile los copia para Yarn 4.
+.git
+.gitignore
+.github
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.idea
+.vscode

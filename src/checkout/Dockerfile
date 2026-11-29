@@ -17,7 +17,7 @@ ENV PORT=8080
 
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn ./.yarn
-RUN yarn install --immutable --production
+RUN yarn workspaces focus --all --production
 
 COPY --from=builder /app/dist ./dist
 
