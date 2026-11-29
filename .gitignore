@@ -34,3 +34,6 @@ coverage/
 Thumbs.db
 .idea/
 *.swp
+
+# Planes de Terraform guardados con -out
+*.tfplan
