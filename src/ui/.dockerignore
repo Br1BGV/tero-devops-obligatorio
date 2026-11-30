@@ -1,0 +1,14 @@
+# DOCK-7: el contexto no debe llevar dependencias locales ni el repositorio.
+.git
+.gitignore
+.github
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.idea
+.vscode
