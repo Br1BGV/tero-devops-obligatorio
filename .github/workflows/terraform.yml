@@ -20,20 +20,32 @@ permissions:
 env:
   TF_VERSION: "1.17.2"
   AWS_REGION: us-east-1
-  TF_ENV: dev
 
 defaults:
   run:
     shell: bash
-    working-directory: infra
 
+# Dos "stacks" (raíces de Terraform con su propio estado):
+#   dev    -> infra/         (red y servicios del ambiente dev)
+#   shared -> infra/shared/  (repositorios de ECR comunes a los tres ambientes)
 jobs:
   # ---------------------------------------------------------------
   # 1. Validación: formato y sintaxis, sin credenciales de AWS
   # ---------------------------------------------------------------
   validate:
-    name: Validar Terraform
+    name: Validar Terraform (${{ matrix.stack }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stack: dev
+            dir: infra
+          - stack: shared
+            dir: infra/shared
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,15 +64,30 @@ jobs:
         run: terraform validate
 
   # ---------------------------------------------------------------
-  # 2. Plan contra dev: muestra qué cambiaría en AWS
+  # 2. Plan: muestra qué cambiaría en AWS en cada stack
   # ---------------------------------------------------------------
   plan:
-    name: Plan (dev)
+    name: Plan (${{ matrix.stack }})
     needs: validate
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stack: dev
+            dir: infra
+            backend: envs/dev.backend.hcl
+            var_file: -var-file=envs/dev.tfvars
+          - stack: shared
+            dir: infra/shared
+            backend: ../envs/shared.backend.hcl
+            var_file: ""
     concurrency:
-      group: terraform-dev
+      group: terraform-${{ matrix.stack }}
       cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v4
 
@@ -78,18 +105,17 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Init
-        run: terraform init -input=false -backend-config=envs/${TF_ENV}.backend.hcl
+        run: terraform init -input=false -backend-config=${{ matrix.backend }}
 
       - name: Plan
         run: |
-          terraform plan -input=false -no-color \
-            -var-file=envs/${TF_ENV}.tfvars \
-            -out=${TF_ENV}.tfplan | tee plan.txt
+          terraform plan -input=false -no-color ${{ matrix.var_file }} \
+            -out=${{ matrix.stack }}.tfplan | tee plan.txt
 
       - name: Resumen del plan
         run: |
           {
-            echo "## Terraform plan (${TF_ENV})"
+            echo "## Terraform plan (${{ matrix.stack }})"
             echo '```'
             tail -c 60000 plan.txt
             echo '```'
@@ -98,11 +124,15 @@ jobs:
       - name: Comentar el plan en el PR
         if: github.event_name == 'pull_request'
         uses: actions/github-script@v7
+        env:
+          PLAN_FILE: ${{ matrix.dir }}/plan.txt
+          STACK: ${{ matrix.stack }}
         with:
           script: |
             const fs = require('fs');
-            const plan = fs.readFileSync('infra/plan.txt', 'utf8');
-            const body = '## Terraform plan (dev)\n```\n' + plan.slice(-60000) + '\n```';
+            const plan = fs.readFileSync(process.env.PLAN_FILE, 'utf8');
+            const fence = '```';
+            const body = `## Terraform plan (${process.env.STACK})\n${fence}\n${plan.slice(-60000)}\n${fence}`;
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
@@ -114,22 +144,35 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: tfplan-dev
-          path: infra/dev.tfplan
+          name: tfplan-${{ matrix.stack }}
+          path: ${{ matrix.dir }}/${{ matrix.stack }}.tfplan
           retention-days: 1
 
   # ---------------------------------------------------------------
-  # 3. Apply en dev: solo en main, aplica el plan guardado
+  # 3. Apply: solo en main, aplica el plan guardado de cada stack
   # ---------------------------------------------------------------
   apply:
-    name: Apply (dev)
+    name: Apply (${{ matrix.stack }})
     needs: plan
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: dev
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stack: dev
+            dir: infra
+            backend: envs/dev.backend.hcl
+          - stack: shared
+            dir: infra/shared
+            backend: ../envs/shared.backend.hcl
+    environment: ${{ matrix.stack }}
     concurrency:
-      group: terraform-dev
+      group: terraform-${{ matrix.stack }}
       cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v4
 
@@ -147,13 +190,13 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Init
-        run: terraform init -input=false -backend-config=envs/${TF_ENV}.backend.hcl
+        run: terraform init -input=false -backend-config=${{ matrix.backend }}
 
       - name: Descargar el plan revisado
         uses: actions/download-artifact@v4
         with:
-          name: tfplan-dev
-          path: infra
+          name: tfplan-${{ matrix.stack }}
+          path: ${{ matrix.dir }}
 
       - name: Apply
-        run: terraform apply -input=false ${TF_ENV}.tfplan
+        run: terraform apply -input=false ${{ matrix.stack }}.tfplan

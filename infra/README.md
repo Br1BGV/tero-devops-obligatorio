@@ -65,3 +65,38 @@ terraform destroy -var-file=envs/$ENV.tfvars
 ```
 
 El bucket del estado no se destruye con Terraform; se borra a mano al cerrar el proyecto.
+
+## Repositorios de imágenes (`infra/shared`)
+
+Raíz de Terraform aparte, con su propio estado (`tero/shared/terraform.tfstate`, backend en `envs/shared.backend.hcl`). Crea un repositorio de ECR por servicio: `tero/{ui,admin,catalog,carts,checkout,orders}`.
+
+**Por qué una raíz aparte:** los repositorios son **compartidos por los tres ambientes** (la imagen se construye una vez y se promueve Dev → Test → Prod sin reconstruir). Si estuvieran en `infra/`, cada ambiente intentaría crear los mismos repositorios y el segundo apply fallaría con `RepositoryAlreadyExistsException`.
+
+Lo aplica el pipeline (`.github/workflows/terraform.yml`, stack `shared`) al mergear a `main`. A mano, solo para pruebas:
+
+```bash
+cd infra/shared
+terraform init -backend-config=../envs/shared.backend.hcl
+terraform plan
+```
+
+| Variable | Descripción | Default |
+|---|---|---|
+| `project` | Prefijo de los repositorios | `tero` |
+| `aws_region` | Región de AWS | `us-east-1` |
+| `services` | Servicios con repositorio propio | los seis de Tero |
+| `images_to_keep` | Imágenes que conserva cada repositorio | `10` |
+
+| Output | Uso |
+|---|---|
+| `registry` | `docker login` en CI: `aws ecr get-login-password \| docker login --username AWS --password-stdin <registry>` |
+| `repository_urls` | Mapa servicio => URL para `docker tag` y `docker push` |
+
+**Decisiones:**
+
+- **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`.
+- **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar.
+- **Cifrado AES256** (claves administradas por AWS), igual que el bucket del estado.
+- **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.
+- **`force_delete = true`** (riesgo aceptado, entorno de laboratorio): permite destruir los repositorios aunque tengan imágenes. En producción real iría en `false`.
+- **Riesgo conocido**: la política de ciclo de vida cuenta pushes, no qué está desplegado. Si Prod corre una imagen y después hay más de `images_to_keep` pushes de ese servicio, esa imagen se borra y un reinicio de la tarea fallaría. Mejora posible: que el pipeline de promoción agregue un tag `prod-<SHA>` excluido de la limpieza.
