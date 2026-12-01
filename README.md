@@ -28,6 +28,8 @@ Si falta alguna variable obligatoria, `docker compose` aborta indicando cuál.
 
 - El repositorio mantiene una excepción documentada de Gitleaks para hallazgos históricos del
   commit inicial: `docs/dso-excepciones.md`.
+- El pipeline de seguridad (`.github/workflows/security-ci.yml`) ejecuta Gitleaks, Trivy
+  filesystem y Semgrep en PR/push a `main`.
 - Los archivos `infra/envs/*.tfvars` se versionan para parametrizar ambientes.
 - Los valores sensibles no se guardan en `.tfvars`; se gestionan en AWS SSM Parameter Store.
 
