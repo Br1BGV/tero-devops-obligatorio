@@ -26,6 +26,16 @@ ignorar hallazgos nuevos.
 - Cualquier fingerprint nuevo debe tratarse como incidente y corregirse en código.
 - Revisión manual en PR para cambios de `docker-compose`, `.env`, Terraform y workflows.
 
+### Implementación en pipeline
+
+El workflow `security-ci.yml` ejecuta en cada PR/push a `main`:
+
+- `gitleaks` para detección de secretos expuestos.
+- `trivy` en modo filesystem para SCA de dependencias.
+- `semgrep` para SAST sobre código de aplicación e infraestructura.
+
+Los tres jobs fallan el pipeline cuando detectan hallazgos según su criterio configurado.
+
 ### Alcance IaC
 
 Para cumplir con IaC por ambiente, el repositorio versiona `infra/envs/*.tfvars` solo con
