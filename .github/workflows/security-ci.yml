@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout completo (incluye historial)
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
 
@@ -41,12 +41,12 @@ jobs:
     name: Trivy filesystem
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Escaneo SCA de filesystem (HIGH/CRITICAL)
         run: |
           docker run --rm -v "$PWD:/repo" aquasec/trivy:latest \
-            fs --scanners vuln --vuln-type os,library \
+            fs --scanners vuln --pkg-types os,library \
             --severity HIGH,CRITICAL \
             --exit-code 1 /repo
 
@@ -54,7 +54,7 @@ jobs:
     name: Semgrep
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Instalar Semgrep
         run: |
