@@ -1,8 +1,15 @@
-FROM python:3.12
+FROM python:3.12-slim AS builder
+WORKDIR /install
+COPY requirements.txt .
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+FROM python:3.12-slim
 WORKDIR /app
-COPY . .
-RUN pip install -r requirements.txt
+RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin cart
+COPY --from=builder /install /usr/local
+COPY app ./app
+USER cart
 ENV CART_PERSISTENCE_PROVIDER=in-memory
 ENV PORT=8080
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port $PORT"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
