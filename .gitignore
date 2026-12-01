@@ -16,6 +16,7 @@ crash.log
 
 # Dependencias y artefactos de build
 node_modules/
+.yarn/install-state.gz
 dist/
 build/
 __pycache__/
