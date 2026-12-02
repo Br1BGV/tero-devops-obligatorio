@@ -25,6 +25,7 @@ El gate de Trivy no se bajó. Un HIGH o CRITICAL con parche falla el job. Los qu
 | `libcrypto3` y `libssl3` con CVE-2026-124709 (HIGH, parche `3.5.9-r2`). `npm` embebido de la imagen Node con 10 HIGH y 1 CRITICAL, entre ellos `cross-spawn` CVE-2026-137199 | Trivy imagen de `ui`, `admin` y `checkout` | La etapa final hace `apk upgrade` de esas librerías y borra `npm`, que no usa el proceso en runtime |
 | `libzstd1` CVE-2026-124851 (HIGH, con parche) y Starlette 0.38.6 (CVE-2024-47874, CVE-2026-48818 y CVE-2026-54283, todos HIGH con parche) | Trivy imagen de `cart` | `apt-get upgrade` en la imagen final. FastAPI pasó a `0.165.0` y `prometheus-fastapi-instrumentator` a `8.1.0`, que instalan Starlette `1.10.0` |
 | `orders` sin HIGH ni CRITICAL con parche en la imagen | Trivy imagen | Sin cambio de Dockerfile |
+| busybox CVE-2026-140044 (HIGH, parche `1.37.0-r32`), publicado el 02/12/2026 en la base `node:22-alpine` | Trivy imagen de `ui`, `admin` y `checkout`: bloqueó todos los PR | La etapa final pasa a `apk upgrade --no-cache` de todos los paquetes, así toma cualquier parche ya publicado de Alpine y no solo los de OpenSSL |
 
 El escaneo local de las seis imágenes, con los mismos flags del workflow, terminó en 0. `/health` de `cart` sigue respondiendo `{"status": "UP"}`.
 
