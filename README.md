@@ -26,8 +26,8 @@ Si falta alguna variable obligatoria, `docker compose` aborta indicando cuál.
 
 ## Seguridad de secretos (DSO / IaC)
 
-- El repositorio mantiene una excepción documentada de Gitleaks para hallazgos históricos del
-  commit inicial: `docs/dso-excepciones.md`.
+- El informe de hallazgos, remediaciones y excepciones está en `docs/dso-informe-hallazgos.md`.
+  El detalle de cada excepción aceptada está en `docs/dso-excepciones.md`.
 - El pipeline de seguridad (`.github/workflows/security-ci.yml`) ejecuta Gitleaks, Trivy
   filesystem y Semgrep en PR/push a `main`.
 - Los archivos `infra/envs/*.tfvars` se versionan para parametrizar ambientes.
