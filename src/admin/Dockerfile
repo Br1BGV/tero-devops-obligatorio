@@ -14,7 +14,7 @@ ENV PORT=8080
 
 COPY package*.json ./
 RUN npm ci --omit=dev \
- && apk upgrade --no-cache libcrypto3 libssl3 \
+ && apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder /app/dist ./dist
