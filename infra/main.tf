@@ -23,4 +23,17 @@ module "network" {
 
 # Próximos módulos:
 # IAC-3: ECS Fargate, ECR y ALB (usan module.network.public_subnet_ids y los security groups)
-# IAC-4: RDS PostgreSQL y Redis (usan module.network.private_subnet_ids)
+
+# Datos del ambiente: RDS PostgreSQL y Redis en las subnets privadas (IAC-4)
+module "data" {
+  source = "./modules/data"
+
+  name_prefix             = local.name_prefix
+  private_subnet_ids      = module.network.private_subnet_ids
+  rds_security_group_id   = module.network.rds_security_group_id
+  redis_security_group_id = module.network.redis_security_group_id
+
+  db_instance_class        = var.db_instance_class
+  db_backup_retention_days = var.db_backup_retention_days
+  redis_node_type          = var.redis_node_type
+}
