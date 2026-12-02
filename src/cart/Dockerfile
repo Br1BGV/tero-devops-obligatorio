@@ -5,7 +5,10 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 FROM python:3.12-slim
 WORKDIR /app
-RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin cart
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --create-home --shell /usr/sbin/nologin cart
 COPY --from=builder /install /usr/local
 COPY app ./app
 USER cart
