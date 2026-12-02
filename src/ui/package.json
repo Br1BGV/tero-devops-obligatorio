@@ -4,6 +4,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/app.js",
+    "test": "npm run build && node --test test/health.test.js",
     "dev": "ts-node src/app.ts"
   },
   "dependencies": {

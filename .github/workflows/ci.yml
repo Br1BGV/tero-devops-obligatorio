@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ui, admin, checkout, catalog, orders, cart]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Construir imagen
+        run: docker build -t "tero-${{ matrix.service }}:ci" "src/${{ matrix.service }}"
+
+  test:
+    name: Test ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: ui
+            image: node:22-alpine
+            workdir: /repo/src/ui
+            command: npm ci && npm test
+          - service: admin
+            image: node:22-alpine
+            workdir: /repo/src/admin
+            command: npm ci && npm test
+          - service: checkout
+            image: node:22-alpine
+            workdir: /repo/src/checkout
+            command: corepack enable && yarn install --immutable && yarn test
+          - service: catalog
+            image: golang:1.26
+            workdir: /repo/src/catalog
+            command: go test -mod=readonly ./...
+          - service: orders
+            image: golang:1.26
+            workdir: /repo/src/orders
+            command: go test -mod=readonly ./...
+          - service: cart
+            image: python:3.12-slim
+            workdir: /repo/src/cart
+            command: pip install --no-cache-dir -r requirements.txt && python -m unittest test_health
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Ejecutar pruebas
+        run: |
+          docker run --rm -v "$PWD:/repo" -w "${{ matrix.workdir }}" "${{ matrix.image }}" \
+            sh -c "${{ matrix.command }}"
+
+  semgrep:
+    name: Calidad y SAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Instalar Semgrep
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install semgrep==1.187.0
+
+      - name: Análisis estático
+        run: |
+          semgrep scan \
+            --config p/ci \
+            --config p/security-audit \
+            --error \
+            --metrics=off \
+            --jobs 1 \
+            --max-memory 4096 \
+            --timeout 300
+
+  gitleaks:
+    name: Secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+
+      - name: Detectar secretos expuestos
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            detect --source=/repo --redact
+
+  trivy:
+    name: Dependencias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: SCA de filesystem
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs --scanners vuln --pkg-types os,library \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 /repo
