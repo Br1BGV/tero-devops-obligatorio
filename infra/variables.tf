@@ -34,3 +34,18 @@ variable "private_subnets" {
   description = "Subnets privadas del ambiente: zona de disponibilidad => CIDR."
   type        = map(string)
 }
+
+variable "db_instance_class" {
+  description = "Tamaño de la instancia de RDS del ambiente."
+  type        = string
+}
+
+variable "db_backup_retention_days" {
+  description = "Días de backups automáticos de RDS del ambiente."
+  type        = number
+}
+
+variable "redis_node_type" {
+  description = "Tamaño del nodo de Redis del ambiente."
+  type        = string
+}

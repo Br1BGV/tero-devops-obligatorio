@@ -11,3 +11,7 @@ private_subnets = {
   "us-east-1a" = "10.30.3.0/24"
   "us-east-1b" = "10.30.4.0/24"
 }
+
+db_instance_class        = "db.t3.small"
+db_backup_retention_days = 7
+redis_node_type          = "cache.t3.small"

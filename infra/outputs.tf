@@ -32,3 +32,18 @@ output "private_subnet_ids" {
   description = "Subnets privadas del ambiente (RDS y Redis)."
   value       = module.network.private_subnet_ids
 }
+
+output "db_address" {
+  description = "Hostname de RDS PostgreSQL del ambiente."
+  value       = module.data.db_address
+}
+
+output "db_master_secret_arn" {
+  description = "ARN del secreto de Secrets Manager con las credenciales de RDS (ADR-004)."
+  value       = module.data.db_master_secret_arn
+}
+
+output "redis_url" {
+  description = "URL de Redis para checkout."
+  value       = module.data.redis_url
+}

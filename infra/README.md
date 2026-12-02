@@ -100,3 +100,26 @@ terraform plan
 - **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.
 - **`force_delete = true`** (riesgo aceptado, entorno de laboratorio): permite destruir los repositorios aunque tengan imágenes. En producción real iría en `false`.
 - **Riesgo conocido**: la política de ciclo de vida cuenta pushes, no qué está desplegado. Si Prod corre una imagen y después hay más de `images_to_keep` pushes de ese servicio, esa imagen se borra y un reinicio de la tarea fallaría. Mejora posible: que el pipeline de promoción agregue un tag `prod-<SHA>` excluido de la limpieza.
+
+## Datos: RDS PostgreSQL y Redis (`modules/data`)
+
+Módulo que usa cada ambiente desde `infra/main.tf`. Crea, en las subnets privadas:
+
+- **RDS PostgreSQL 16** (`<prefijo>-postgres`): base inicial `orders`, usuario `retail_user`, disco gp3 cifrado. La contraseña la genera y la guarda RDS en Secrets Manager (`manage_master_user_password`, ADR-004); Terraform solo conoce el ARN del secreto (output `db_master_secret_arn`).
+- **ElastiCache Redis 7.1** (`<prefijo>-redis`): un nodo, usado por checkout (output `redis_url`).
+
+Las bases `catalogdb` y `cartdb` y la tabla `cart_items` se crean en IAC-8 (tarea de ECS con `psql`), porque RDS solo crea una base y no es accesible desde fuera de la VPC.
+
+| Variable | dev | test | prod |
+|---|---|---|---|
+| `db_instance_class` | `db.t3.micro` | `db.t3.micro` | `db.t3.small` |
+| `db_backup_retention_days` | 1 | 1 | 7 |
+| `redis_node_type` | `cache.t3.micro` | `cache.t3.micro` | `cache.t3.small` |
+
+**Riesgos aceptados:**
+
+- **PostgreSQL sin SSL (`rds.force_ssl = 0`)**: catalog y orders tienen `sslmode=disable` fijo en el código, y admin usa `pg` sin SSL. RDS con PostgreSQL 16 exige SSL por defecto, así que se desactiva en el parameter group. El tráfico no sale de la VPC: va entre subnets privadas y `rds-sg` solo acepta a las tareas de ECS. Mejora: que la aplicación tome `sslmode` de una variable de entorno y volver a `rds.force_ssl = 1`.
+- **Redis sin AUTH ni TLS** (ADR-004) y **sin cifrado en reposo**: con un solo nodo (`aws_elasticache_cluster`) ElastiCache no lo ofrece. Solo guarda compras en curso; los pedidos quedan en PostgreSQL.
+- **Sin Multi-AZ, sin snapshot final y sin protección contra borrado**: permite destruir los ambientes del laboratorio. En producción real irían Multi-AZ, `deletion_protection` y snapshot final.
+
+**Costo:** RDS `db.t3.micro` y Redis `cache.t3.micro` suman alrededor de USD 0,04 por hora por ambiente, mientras estén encendidos. Test y prod se levantan solo para las pruebas y la evidencia, y después se destruyen.
