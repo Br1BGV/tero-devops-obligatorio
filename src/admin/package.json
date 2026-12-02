@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/app.js"
+    "start": "node dist/app.js",
+    "test": "npm run build && node --test test/health.test.js"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
