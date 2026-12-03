@@ -58,7 +58,9 @@ docker compose up --build <servicio>
 docker compose logs -f <servicio>
 ```
 
----
+## Interpretación de las pruebas
+
+Newman contra el stack local recorrió catálogo, carrito, checkout y órdenes: 6 requests, 6 assertions y ninguna falló. El producto tomado del catálogo quedó en el carrito, el checkout sumó envío 10 y tax 5 al precio, y `orders` devolvió la orden con ese producto; un checkout inexistente respondió 404. El hallazgo es que la suite es corta: los tests del CI cubren la salud o una función puntual de cada servicio, y este flujo no prueba un carrito vacío, un submit sin checkout previo ni un fallo de `orders`. Conviene no tomar esta corrida como cobertura de la lógica de negocio; el siguiente caso útil es el submit sin update, que hoy no está assertado.
 
 
 
