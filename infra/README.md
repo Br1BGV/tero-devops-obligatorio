@@ -94,7 +94,7 @@ terraform plan
 
 **Decisiones:**
 
-- **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`.
+- **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`. El workflow `.github/workflows/ci.yml` publica ese tag al integrar a `main`, después de los gates de CI y de escanear con Trivy la imagen que se sube.
 - **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar.
 - **Cifrado AES256** (claves administradas por AWS), igual que el bucket del estado.
 - **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.

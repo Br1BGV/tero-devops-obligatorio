@@ -3,11 +3,13 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -124,3 +126,73 @@ jobs:
             fs --scanners vuln --pkg-types os,library \
             --severity HIGH,CRITICAL \
             --exit-code 1 /repo
+
+  # Corre solo al integrar a main. Depende de build, tests y los gates de
+  # seguridad, vuelve a construir la imagen y la escanea otra vez antes del push.
+  publish:
+    name: Publicar ${{ matrix.service }}
+    needs: [build, test, semgrep, gitleaks, trivy]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ui, admin, checkout, catalog, orders, cart]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Construir imagen
+        run: docker build -t "tero-${{ matrix.service }}:ci" "src/${{ matrix.service }}"
+
+      - name: Escanear imagen antes de publicar
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/.trivyignore:/.trivyignore:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "tero-${{ matrix.service }}:ci"
+
+      - name: Credenciales del Learner Lab
+        uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Publicar con el SHA del commit
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          repo="$SERVICE"
+          if [ "$repo" = "cart" ]; then
+            repo="carts"
+          fi
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          registry="${account}.dkr.ecr.us-east-1.amazonaws.com"
+          remote="${registry}/tero/${repo}:${IMAGE_TAG}"
+
+          aws ecr get-login-password --region us-east-1 \
+            | docker login --username AWS --password-stdin "$registry"
+
+          if aws ecr describe-images \
+            --repository-name "tero/${repo}" \
+            --image-ids "imageTag=${IMAGE_TAG}" \
+            --region us-east-1 >/dev/null 2>&1; then
+            echo "El tag ${IMAGE_TAG} ya está en tero/${repo}."
+          else
+            docker tag "tero-${SERVICE}:ci" "$remote"
+            docker push "$remote"
+          fi
+
+          digest="$(aws ecr describe-images \
+            --repository-name "tero/${repo}" \
+            --image-ids "imageTag=${IMAGE_TAG}" \
+            --region us-east-1 \
+            --query 'imageDetails[0].imageDigest' --output text)"
+          echo "tero/${repo}@${digest} tag ${IMAGE_TAG}" >> "$GITHUB_STEP_SUMMARY"
