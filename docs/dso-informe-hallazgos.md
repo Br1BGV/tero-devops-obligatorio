@@ -11,7 +11,7 @@ El análisis cubre los seis servicios (`ui`, `admin`, `checkout`, `catalog`, `or
 | Gitleaks 8.30.1 | `.github/workflows/security-ci.yml` y `.github/workflows/ci.yml` | Secretos en el repositorio |
 | Trivy 0.77.0, modo filesystem | los mismos workflows | CVE HIGH o CRITICAL en dependencias |
 | Semgrep 1.187.0 | los mismos workflows | Hallazgos de SAST con `--error` |
-| Trivy 0.77.0, modo imagen | job de build de `ci.yml`, después del `docker build` | CVE HIGH o CRITICAL con versión corregida, antes de publicar |
+| Trivy 0.77.0, modo imagen | jobs de build y de publicación de `ci.yml`, después del `docker build` | CVE HIGH o CRITICAL con versión corregida, antes de publicar |
 
 El gate de Trivy no se bajó. Un HIGH o CRITICAL con parche falla el job. Los que no tienen versión corregida no bloquean (`--ignore-unfixed`) y quedan justificados en EXC-002.
 
@@ -36,4 +36,4 @@ El escaneo local de las seis imágenes, con los mismos flags del workflow, termi
 | EXC-001 | Gitleaks detecta credenciales de desarrollo del commit inicial `56fd8cb` | Esas cadenas ya no están en el árbol, pero siguen en el historial. Reescribirlo no aporta a la entrega. | `.gitleaksignore` cubre solo esos fingerprints. Un secreto nuevo sigue fallando el build. |
 | EXC-002 | CVE HIGH de Debian 13 marcados `affected` y sin versión corregida. Además, CVE-2026-84782 en `libssl3` de `gcr.io/distroless/base-debian12` (`3.0.20-1~deb12u2`; el parche es `3.0.22-1~deb12u2`) | No hay paquete corregido que instalar, o la base distroless no tiene gestor de paquetes para aplicarlo. | `--ignore-unfixed` para los que no tienen parche. CVE-2026-84782 está en `.trivyignore`. Cualquier otro HIGH o CRITICAL con parche falla el job. Cuando la base incorpore el arreglo, el pipeline vuelve a fallar hasta actualizarla. |
 
-No hay publicación de imágenes en este pipeline. El escaneo de imagen corre en el job de build, y el push a ECR (CI-2) tiene que depender de ese job para que una imagen con HIGH o CRITICAL con parche no llegue al registry.
+La publicación a ECR corre en el job Publicar de `ci.yml`, solo al integrar a `main`. Ese job espera a que pasen build, tests, Semgrep, Gitleaks y Trivy filesystem, vuelve a construir la imagen, la escanea y recién entonces hace el push. El tag es el SHA del commit. No se publica `latest`. Un HIGH o CRITICAL con parche deja la imagen fuera del registry.
