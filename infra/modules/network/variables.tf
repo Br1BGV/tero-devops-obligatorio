@@ -50,3 +50,9 @@ variable "redis_port" {
   type        = number
   default     = 6379
 }
+
+variable "admin_port" {
+  description = "Puerto público del ALB para el panel de administración."
+  type        = number
+  default     = 8081
+}

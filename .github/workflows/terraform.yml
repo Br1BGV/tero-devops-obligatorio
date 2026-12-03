@@ -104,6 +104,12 @@ jobs:
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Tag desplegado (SSM)
+        if: matrix.stack == 'dev'
+        run: |
+          tag="$(aws ssm get-parameter --name /tero/dev/image_tag --query Parameter.Value --output text)"
+          echo "TF_VAR_image_tag=$tag" >> "$GITHUB_ENV"
+
       - name: Init
         run: terraform init -input=false -backend-config=${{ matrix.backend }}
 
