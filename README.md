@@ -60,6 +60,14 @@ docker compose up --build <servicio>
 docker compose logs -f <servicio>
 ```
 
+## Pruebas funcionales
+
+Con el stack levantado (`docker compose up`), Newman recorre el flujo por la UI en el puerto 8080: toma un producto del catálogo, lo guarda en el carrito, arma el checkout, confirma la orden y la lee en orders. La segunda prueba pide un checkout que no existe y espera un 404.
+
+```bash
+npx --yes newman@6 run tests/newman/flujo-compra.postman_collection.json
+```
+
 ---
 
 

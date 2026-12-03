@@ -8,7 +8,7 @@ Cómo obtener y renovar las credenciales de AWS que usan Terraform en la máquin
 - Las credenciales del Learner Lab son **temporales**: se generan con *Start Lab* y vencen al terminar la sesión (4 horas como máximo). La cuenta y los recursos no cambian entre sesiones; solo cambian las credenciales.
 - Se usan en dos lugares:
   - **Máquina de trabajo:** en `~/.aws/credentials`, fuera del repositorio.
-  - **GitHub Actions:** como secrets del repositorio `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN`. Los usan los jobs `plan` y `apply` del workflow `terraform.yml`.
+  - **GitHub Actions:** como secrets del repositorio `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN`. Los usan los jobs `plan` y `apply` de `terraform.yml` y el job `Publicar` de `ci.yml`.
 - Las tareas de ECS no usan estas credenciales: toman sus permisos de `LabRole`.
 
 ## Procedimiento en cada sesión
