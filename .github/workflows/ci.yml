@@ -90,16 +90,40 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install semgrep==1.187.0
 
-      - name: Análisis estático
+      - name: Quality gate de análisis estático
+        env:
+          MAX_FINDINGS: "0"
         run: |
+          set +e
           semgrep scan \
             --config p/ci \
             --config p/security-audit \
-            --error \
             --metrics=off \
             --jobs 1 \
             --max-memory 4096 \
-            --timeout 300
+            --timeout 300 \
+            --json \
+            --output semgrep.json
+          status=$?
+          set -e
+          if [ "$status" -gt 1 ]; then
+            echo "Semgrep no pudo completar el análisis (exit $status)"
+            exit "$status"
+          fi
+          python3 - <<'PY'
+          import json, os, sys
+          limit = int(os.environ["MAX_FINDINGS"])
+          results = json.load(open("semgrep.json")).get("results", [])
+          print(f"Hallazgos: {len(results)}. Umbral máximo: {limit}.")
+          for item in results:
+              line = item.get("start", {}).get("line", "?")
+              print(f"{item.get('path')}:{line} {item.get('check_id')}")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a") as handle:
+                  handle.write(f"Hallazgos de Semgrep: {len(results)} (umbral {limit})\n")
+          sys.exit(1 if len(results) > limit else 0)
+          PY
 
   gitleaks:
     name: Secretos

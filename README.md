@@ -30,6 +30,8 @@ Si falta alguna variable obligatoria, `docker compose` aborta indicando cuál.
   El detalle de cada excepción aceptada está en `docs/dso-excepciones.md`.
 - El pipeline de seguridad (`.github/workflows/security-ci.yml`) ejecuta Gitleaks, Trivy
   filesystem y Semgrep en PR/push a `main`.
+- El job de CI «Calidad y SAST» es el quality gate de análisis estático. Semgrep corre con
+  `p/ci` y `p/security-audit`, y el umbral es 0 hallazgos: si aparece uno, el pipeline falla.
 - Los archivos `infra/envs/*.tfvars` se versionan para parametrizar ambientes.
 - Los valores sensibles no se guardan en `.tfvars`; se gestionan en AWS SSM Parameter Store.
 
