@@ -1,0 +1,204 @@
+{
+  "info": {
+    "name": "Tero: catalogo, carrito, checkout y orden",
+    "description": "Dos pruebas funcionales contra la UI en el puerto 8080. La primera recorre catalogo, carrito, checkout y orden. La segunda comprueba un checkout que no existe.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "Flujo de compra",
+      "item": [
+        {
+          "name": "El catalogo devuelve un producto",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('customerId', 'newman-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const products = pm.response.json();",
+                  "pm.test('el catalogo responde 200 con productos', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(products).to.be.an('array').that.is.not.empty;",
+                  "});",
+                  "pm.collectionVariables.set('productId', products[0].id);",
+                  "pm.collectionVariables.set('productName', products[0].name);",
+                  "pm.collectionVariables.set('productPrice', products[0].price);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/catalog/products?size=1"
+          }
+        },
+        {
+          "name": "El carrito guarda ese producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const item = pm.response.json();",
+                  "pm.test('el carrito responde 201 con el producto del catalogo', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(item.itemId).to.eql(pm.collectionVariables.get('productId'));",
+                  "  pm.expect(item.quantity).to.eql(1);",
+                  "  pm.expect(item.unitPrice).to.eql(pm.collectionVariables.get('productPrice'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"{{productId}}\",\n  \"quantity\": 1,\n  \"unitPrice\": {{productPrice}}\n}"
+            },
+            "url": "{{baseUrl}}/api/carts/{{customerId}}/items"
+          }
+        },
+        {
+          "name": "El checkout arma el total y crea la orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const price = pm.collectionVariables.get('productPrice');",
+                  "const checkout = pm.response.json();",
+                  "pm.test('el checkout responde 201 y suma envio y tax', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(checkout.items[0].id).to.eql(pm.collectionVariables.get('productId'));",
+                  "  pm.expect(checkout.subtotal).to.eql(price);",
+                  "  pm.expect(checkout.shipping).to.eql(10);",
+                  "  pm.expect(checkout.tax).to.eql(5);",
+                  "  pm.expect(checkout.total).to.eql(price + 15);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"id\": \"{{productId}}\",\n      \"name\": \"{{productName}}\",\n      \"quantity\": 1,\n      \"price\": {{productPrice}}\n    }\n  ],\n  \"shippingAddress\": {\n    \"firstName\": \"Ana\",\n    \"lastName\": \"Perez\",\n    \"address1\": \"Cuareim 1451\",\n    \"city\": \"Montevideo\",\n    \"state\": \"Montevideo\",\n    \"zip\": \"11100\",\n    \"email\": \"ana@example.com\"\n  },\n  \"deliveryOptionToken\": \"priority-mail\"\n}"
+            },
+            "url": "{{baseUrl}}/api/checkout/{{customerId}}/update"
+          }
+        },
+        {
+          "name": "El submit devuelve la orden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const submitted = pm.response.json();",
+                  "pm.test('el checkout crea una orden', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(submitted.orderId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(submitted.email).to.eql('ana@example.com');",
+                  "});",
+                  "pm.collectionVariables.set('orderId', submitted.orderId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/checkout/{{customerId}}/submit"
+          }
+        },
+        {
+          "name": "La orden queda guardada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orders = pm.response.json();",
+                  "const order = orders.find((item) => item.id === pm.collectionVariables.get('orderId'));",
+                  "pm.test('orders devuelve la orden con el producto del catalogo', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(order).to.be.an('object');",
+                  "  pm.expect(order.email).to.eql('ana@example.com');",
+                  "  pm.expect(order.items[0].productId).to.eql(pm.collectionVariables.get('productId'));",
+                  "  pm.expect(order.items[0].quantity).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Checkout inexistente",
+      "item": [
+        {
+          "name": "Un cliente sin checkout recibe 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('checkout responde 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/checkout/cliente-sin-checkout"
+          }
+        }
+      ]
+    }
+  ]
+}
