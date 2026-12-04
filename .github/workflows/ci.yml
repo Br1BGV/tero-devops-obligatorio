@@ -165,8 +165,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
+      # Sin attestation: con provenance, Buildx publica un índice OCI y el
+      # scan_on_push de ECR no llega a escanear la imagen.
       - name: Construir imagen
-        run: docker build -t "tero-${{ matrix.service }}:ci" "src/${{ matrix.service }}"
+        run: docker build --provenance=false -t "tero-${{ matrix.service }}:ci" "src/${{ matrix.service }}"
 
       - name: Escanear imagen antes de publicar
         run: |

@@ -95,7 +95,7 @@ terraform plan
 **Decisiones:**
 
 - **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`. El workflow `.github/workflows/ci.yml` publica ese tag al integrar a `main`, después de los gates de CI y de escanear con Trivy la imagen que se sube.
-- **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar.
+- **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar. El `docker build` del job Publicar usa `--provenance=false`: si la imagen lleva la attestation de Buildx, ECR recibe un índice OCI y no la escanea.
 - **Cifrado AES256** (claves administradas por AWS), igual que el bucket del estado.
 - **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.
 - **`force_delete = true`** (riesgo aceptado, entorno de laboratorio): permite destruir los repositorios aunque tengan imágenes. En producción real iría en `false`.
