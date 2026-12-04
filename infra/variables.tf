@@ -64,3 +64,13 @@ variable "service_desired_count" {
   description = "Tareas por servicio en el ambiente."
   type        = number
 }
+
+variable "admin_secret_version" {
+  description = "Versión de los secretos del admin. Subirla en uno rota la contraseña y la clave JWT (SEC-3)."
+  type        = number
+
+  validation {
+    condition     = var.admin_secret_version >= 1 && floor(var.admin_secret_version) == var.admin_secret_version
+    error_message = "admin_secret_version debe ser un entero mayor o igual a 1."
+  }
+}
