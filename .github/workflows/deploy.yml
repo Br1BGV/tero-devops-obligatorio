@@ -11,6 +11,13 @@ on:
         description: SHA del commit ya publicado en ECR
         required: true
         type: string
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+      AWS_SESSION_TOKEN:
+        required: true
     outputs:
       alb_url:
         description: URL pública de la tienda
@@ -36,6 +43,7 @@ jobs:
     env:
       TF_VERSION: "1.17.2"
       AWS_REGION: us-east-1
+      DEPLOY_ENV: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -52,6 +60,13 @@ jobs:
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Ambiente permitido
+        run: |
+          case "$DEPLOY_ENV" in
+            dev|test|prod) ;;
+            *) echo "Ambiente no permitido: $DEPLOY_ENV"; exit 1 ;;
+          esac
+
       - name: La imagen ya está en ECR
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
@@ -64,14 +79,14 @@ jobs:
           done
 
       - name: Init
-        run: terraform init -input=false -backend-config=envs/${{ inputs.environment }}.backend.hcl
+        run: terraform init -input=false -backend-config="envs/${DEPLOY_ENV}.backend.hcl"
 
       - name: Apply
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           terraform apply -input=false -auto-approve \
-            -var-file=envs/${{ inputs.environment }}.tfvars \
+            -var-file="envs/${DEPLOY_ENV}.tfvars" \
             -var="image_tag=${IMAGE_TAG}"
 
       - name: Registrar la versión
@@ -79,7 +94,7 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           aws ssm put-parameter \
-            --name "/tero/${{ inputs.environment }}/image_tag" \
+            --name "/tero/${DEPLOY_ENV}/image_tag" \
             --type String \
             --value "$IMAGE_TAG" \
             --overwrite \
@@ -87,7 +102,7 @@ jobs:
 
       - name: Bases de catalog y carts
         working-directory: ${{ github.workspace }}
-        run: bash scripts/db-init.sh ${{ inputs.environment }}
+        run: bash scripts/db-init.sh "$DEPLOY_ENV"
 
       - id: url
         name: URL del ambiente
