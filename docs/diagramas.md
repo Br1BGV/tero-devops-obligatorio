@@ -48,7 +48,7 @@ flowchart LR
                 redis[("ElastiCache Redis<br/>tero-{env}-redis")]
             end
 
-            cloudmap{{"Cloud Map<br/>tero-{env}.local"}}
+            ialb["ALB interno tero-{env}-internal<br/>catalog :9001 · carts :9002<br/>checkout :9003 · orders :9004"]
         end
 
         ecr[("ECR tero/*<br/>tag = SHA del commit")]
@@ -64,12 +64,12 @@ flowchart LR
     alb -->|:8080| ui
     alb -->|:8080| admin
 
-    ui -->|":8080 vía Cloud Map"| catalog
-    ui --> carts
-    ui --> checkout
-    ui --> orders
-    checkout --> orders
-    ecs -.->|resolución DNS| cloudmap
+    ui -->|":9001-9004"| ialb
+    checkout -->|":9004"| ialb
+    ialb -->|:8080| catalog
+    ialb -->|:8080| carts
+    ialb -->|:8080| checkout
+    ialb -->|:8080| orders
 
     catalog -->|:5432| rds
     carts -->|:5432| rds
@@ -87,20 +87,21 @@ Puntos que conviene saber leer en el diagrama:
 
 - **Sin NAT Gateway.** Las tareas de ECS van en las subnets públicas con IP pública para
   llegar a ECR, Secrets Manager y CloudWatch por el Internet Gateway. Lo que las protege es
-  el security group: solo aceptan el puerto 8080 desde el ALB y entre ellas. RDS y Redis
+  el security group: solo aceptan el puerto 8080 desde los dos ALB y entre ellas. RDS y Redis
   quedan en las subnets privadas, sin ruta a internet, y solo aceptan tráfico desde el
   security group de ECS. La justificación está en ADR-003.
-- **Descubrimiento de servicios.** Cada servicio se registra en Cloud Map como
-  `{servicio}.tero-{env}.local`, y la ui y checkout los llaman por ese nombre. Son las mismas
-  variables de entorno que en `docker-compose.yml`, con otra URL.
+- **Comunicación entre servicios.** La ui y checkout llaman a catalog, carts, checkout y orders a
+  través de un ALB interno, con un puerto por servicio. Son las mismas variables de entorno que en
+  `docker-compose.yml`, con otra URL. Cloud Map no está permitido en el Learner Lab (ADR-005).
 - **Secretos.** Las credenciales de RDS las genera y rota AWS. El usuario, la contraseña y el
   JWT del admin los genera Terraform (`tero-{env}/admin`). ECS los inyecta como variables de
   entorno al arrancar la tarea; no pasan por el repositorio ni por la task definition en claro
   (ADR-004).
 - **Qué versión corre.** La task definition usa la imagen `tero/{servicio}:{SHA}` y el SHA sale
   del parámetro `/tero/{env}/image_tag`.
-- **Reglas de los security groups.** ALB: 80 y 8081 desde internet. ECS: 8080 desde el ALB
-  y desde sí mismo. RDS: 5432 desde ECS. Redis: 6379 desde ECS.
+- **Reglas de los security groups.** ALB público: 80 y 8081 desde internet. ALB interno:
+  9001-9004 desde la VPC. ECS: 8080 desde los dos ALB y desde sí mismo. RDS: 5432 desde
+  ECS. Redis: 6379 desde ECS.
 
 ## 2. Pipeline de CI/CD
 
@@ -218,8 +219,12 @@ gitGraph
     merge feature/ci-2 id: "PR #27 squash"
     branch feature/iac-3-ecs
     checkout feature/iac-3-ecs
-    commit id: "ECS, ALB y Cloud Map"
-    commit id: "PR #31 en review" type: HIGHLIGHT
+    commit id: "ECS y ALB"
+    checkout main
+    merge feature/iac-3-ecs id: "PR #31 squash"
+    branch fix/iac-3-sin-cloud-map
+    checkout fix/iac-3-sin-cloud-map
+    commit id: "ALB interno" type: HIGHLIGHT
 ```
 
 - `main` es la única rama de larga vida y está protegida: no admite push directo, exige un PR

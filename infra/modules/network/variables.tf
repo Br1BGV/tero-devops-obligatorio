@@ -56,3 +56,15 @@ variable "admin_port" {
   type        = number
   default     = 8081
 }
+
+variable "internal_lb_ports" {
+  description = "Rango de puertos de los listeners del ALB interno (un puerto por microservicio)."
+  type = object({
+    from = number
+    to   = number
+  })
+  default = {
+    from = 9001
+    to   = 9004
+  }
+}
