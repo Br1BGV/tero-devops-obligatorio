@@ -63,9 +63,9 @@ Configuradas en GitHub (Settings → Branches → Branch protection rules):
 | Evento                     | Qué se ejecuta                                      | Ambiente destino |
 |----------------------------|-----------------------------------------------------|------------------|
 | Push a rama `feature/*`    | Build, tests, calidad, SCA, SAST, secretos          | ninguno          |
-| Pull Request hacia `main`  | Lo anterior + build y escaneo de la imagen          | Dev              |
-| Merge a `main`             | Publicación de imagen etiquetada y despliegue       | Test             |
-| Aprobación manual          | Promoción del mismo artefacto, sin reconstruir      | Prod             |
+| Pull Request hacia `main`  | Lo anterior + build y escaneo de la imagen          | ninguno          |
+| Merge a `main`             | Publicación del SHA y despliegue a Dev; si Newman pasa, Test | Dev y Test |
+| Aprobación manual          | El mismo SHA a Prod, sin reconstruir                | Prod             |
 
 La imagen se construye una sola vez y se promueve entre ambientes por su digest. Esto es lo
 que permite responder con certeza qué versión está corriendo, que es una de las

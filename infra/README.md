@@ -144,7 +144,7 @@ Por ambiente, en la raíz `infra/` (`ecs.tf`, `alb.tf`, `secrets.tf`, `db-init.t
 
 `image_tag` es obligatoria y tiene que ser el SHA completo de un commit (la validación rechaza `latest`). El tag desplegado en cada ambiente vive en el parámetro de SSM `/tero/<env>/image_tag`:
 
-- **CI-3** lo escribe al desplegar una versión nueva.
+- **CI-3** lo escribe después de un apply exitoso. El pipeline usa el SHA que acaba de publicar: despliega Dev, corre Newman contra esa URL y solo entonces despliega Test. Prod usa el mismo SHA y queda frenado por el Environment `prod` de GitHub hasta que un revisor lo aprueba.
 - **El workflow de Terraform** lo lee (`TF_VAR_image_tag`) para que un cambio de infraestructura no vuelva a una versión anterior de la aplicación.
 
 El parámetro se crea a mano una sola vez por ambiente, con el SHA de imágenes que ya estén en ECR (único recurso fuera de Terraform junto con el bucket del estado):

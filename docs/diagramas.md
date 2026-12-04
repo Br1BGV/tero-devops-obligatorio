@@ -154,19 +154,17 @@ flowchart TB
     publish --> ecr[("ECR tero/{servicio}:{SHA}<br/>tag inmutable")]
     apply --> dev[Ambiente Dev]
 
-    subgraph ci3["CI-3 · planificado"]
+    subgraph ci3["CI-3 · ci.yml después de publish"]
         direction TB
-        putDev["put-parameter /tero/dev/image_tag = SHA"]
-        applyDev["apply Dev"]
-        applyTest["put-parameter + apply Test"]
+        applyDev["apply Dev<br/>mismo SHA"]
         newman{"Newman contra alb_url<br/>flujo de compra"}
+        applyTest["apply Test<br/>mismo SHA"]
         aprobacion{"Aprobación manual<br/>Environment prod"}
-        applyProd["put-parameter + apply Prod"]
-        putDev --> applyDev --> applyTest --> newman
-        newman -->|pasa| aprobacion --> applyProd
+        applyProd["apply Prod<br/>mismo SHA"]
+        applyDev --> newman -->|pasa| applyTest --> aprobacion --> applyProd
     end
 
-    ecr -.-> putDev
+    ecr -.-> applyDev
 ```
 
 Cómo leerlo:
@@ -174,15 +172,15 @@ Cómo leerlo:
 - **Una sola imagen por commit.** `publish` construye, escanea y sube la imagen con el SHA
   del commit como tag. Si el tag ya existe, no la vuelve a subir. Los ambientes se diferencian
   solo por el SHA que tiene cada parámetro `/tero/{env}/image_tag`, así que lo que llega a
-  Prod es exactamente lo que se probó en Test.
+  Prod es el mismo artefacto que Newman probó en Dev.
 - **Trivy corta antes de publicar.** Una vulnerabilidad HIGH o CRITICAL con parche disponible
   hace fallar el job y la imagen no llega a ECR. Las excepciones están justificadas en
   `docs/dso-excepciones.md`.
 - **La infraestructura la aplica el pipeline.** En el PR solo hay plan; el apply corre después
   del merge y usa el mismo plan que se generó en ese run.
-- **CI-3 todavía no existe.** El bloque punteado es el diseño acordado: Dev automático, Test
-  con Newman como quality gate y Prod con aprobación manual. Este diagrama se actualiza en el
-  PR de CI-3.
+- **CI-3 promueve el SHA publicado.** Después del push a ECR despliega Dev, corre Newman
+  contra la tienda y, si pasa, despliega Test. Prod espera la aprobación del Environment
+  `prod` y aplica el mismo SHA, sin construir de nuevo.
 
 ## 3. Modelo de ramificación: GitHub Flow
 

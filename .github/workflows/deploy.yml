@@ -1,0 +1,94 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: dev, test o prod
+        required: true
+        type: string
+      image_tag:
+        description: SHA del commit ya publicado en ECR
+        required: true
+        type: string
+    outputs:
+      alb_url:
+        description: URL pública de la tienda
+        value: ${{ jobs.apply.outputs.alb_url }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Desplegar ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    outputs:
+      alb_url: ${{ steps.url.outputs.alb_url }}
+    defaults:
+      run:
+        working-directory: infra
+    env:
+      TF_VERSION: "1.17.2"
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Credenciales del Learner Lab
+        uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: La imagen ya está en ECR
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          for repo in ui admin catalog carts checkout orders; do
+            aws ecr describe-images \
+              --repository-name "tero/${repo}" \
+              --image-ids "imageTag=${IMAGE_TAG}" \
+              --region "$AWS_REGION" >/dev/null
+          done
+
+      - name: Init
+        run: terraform init -input=false -backend-config=envs/${{ inputs.environment }}.backend.hcl
+
+      - name: Apply
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          terraform apply -input=false -auto-approve \
+            -var-file=envs/${{ inputs.environment }}.tfvars \
+            -var="image_tag=${IMAGE_TAG}"
+
+      - name: Registrar la versión
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          aws ssm put-parameter \
+            --name "/tero/${{ inputs.environment }}/image_tag" \
+            --type String \
+            --value "$IMAGE_TAG" \
+            --overwrite \
+            --region "$AWS_REGION"
+
+      - name: Bases de catalog y carts
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/db-init.sh ${{ inputs.environment }}
+
+      - id: url
+        name: URL del ambiente
+        run: echo "alb_url=$(terraform output -raw alb_url)" >> "$GITHUB_OUTPUT"
