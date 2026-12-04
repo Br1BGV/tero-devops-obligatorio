@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -67,8 +68,10 @@ func main() {
 	}
 
 	r := gin.New()
+	r.Use(gin.Recovery())
 	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{
-		SkipPaths: []string{"/health"},
+		SkipPaths: []string{"/health", "/metrics"},
+		Formatter: jsonAccessLog("catalog"),
 	}))
 
 	p := ginprometheus.NewPrometheus("gin")
@@ -162,4 +165,23 @@ func initTracer(ctx context.Context) (*sdktrace.TracerProvider, error) {
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	otel.SetTracerProvider(tp)
 	return tp, nil
+}
+
+func jsonAccessLog(service string) gin.LogFormatter {
+	return func(p gin.LogFormatterParams) string {
+		line, err := json.Marshal(map[string]any{
+			"time":       p.TimeStamp.UTC().Format(time.RFC3339),
+			"level":      "info",
+			"service":    service,
+			"message":    "request",
+			"method":     p.Method,
+			"path":       p.Path,
+			"status":     p.StatusCode,
+			"latency_ms": p.Latency.Milliseconds(),
+		})
+		if err != nil {
+			return ""
+		}
+		return string(line) + "\n"
+	}
 }

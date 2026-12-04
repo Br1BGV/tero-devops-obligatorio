@@ -95,7 +95,7 @@ terraform plan
 **Decisiones:**
 
 - **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`. El workflow `.github/workflows/ci.yml` publica ese tag al integrar a `main`, después de los gates de CI y de escanear con Trivy la imagen que se sube.
-- **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar.
+- **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar. El `docker build` del job Publicar usa `--provenance=false`: si la imagen lleva la attestation de Buildx, ECR recibe un índice OCI y no la escanea.
 - **Cifrado AES256** (claves administradas por AWS), igual que el bucket del estado.
 - **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.
 - **`force_delete = true`** (riesgo aceptado, entorno de laboratorio): permite destruir los repositorios aunque tengan imágenes. En producción real iría en `false`.
@@ -129,16 +129,27 @@ Las bases `catalogdb` y `cartdb` y la tabla `cart_items` se crean en IAC-8 (tare
 Por ambiente, en la raíz `infra/` (`ecs.tf`, `alb.tf`, `secrets.tf`, `db-init.tf`):
 
 - **Cluster** `tero-<env>` con Container Insights.
+- **Logs (OBS-1):** cada request sale a stdout como una línea JSON (`time`, `level`, `service`, `method`, `path`, `status`, `latency_ms`). El driver `awslogs` las junta en CloudWatch, un grupo por servicio: `/tero-<env>/{ui,admin,catalog,carts,checkout,orders}`. `/health` y `/metrics` no se loguean. En Logs Insights, con esos grupos seleccionados:
+
+  ```
+  fields @timestamp, service, method, path, status, latency_ms
+  | filter status >= 400
+  | sort @timestamp desc
+  | limit 50
+  ```
+
+  `filter service = "catalog"` acota a un servicio. `filter path = "/catalog/products"` acota a una ruta.
 - **Seis servicios** (`ui`, `admin`, `catalog`, `carts`, `checkout`, `orders`) con el módulo reutilizable `modules/ecs-service`: task definition Fargate (0,25 vCPU, 512 MB), servicio con circuit breaker y rollback automático, log group `/tero-<env>/<servicio>` (7 días), registrado en el ALB público (ui, admin) o en el interno (el resto).
 - **ALB público:** puerto 80 hacia `ui` (tienda) y puerto 8081 hacia `admin` (panel). Health check en `/health`.
 - **ALB interno** (ADR-005): los microservicios se llaman a través de él, con un puerto por servicio: catalog 9001, carts 9002, checkout 9003 y orders 9004. Reemplaza los nombres de docker-compose (`http://catalog:8080` pasa a `http://<alb interno>:9001`); las variables de entorno son las mismas que en `docker-compose.yml`. Solo tiene IP privada y su security group acepta esos puertos solo desde la VPC.
-- **Secretos** (ADR-004): las credenciales de PostgreSQL salen del secreto que gestiona RDS; las del admin (`tero-<env>/admin`: `username`, `password`, `jwt_secret`) las genera Terraform con `random_password`.
+- **Secretos** (ADR-004): las credenciales de PostgreSQL salen del secreto que gestiona RDS; las del admin (`tero-<env>/admin`: `username`, `password`, `jwt_secret`) las genera Terraform con `random_password` y se rotan subiendo `admin_secret_version` en el `.tfvars` del ambiente. La contraseña de RDS la rota AWS cada 7 días. Procedimientos en `docs/runbooks/rotacion-credenciales.md` (SEC-3).
 - Tareas en subnets públicas con IP pública y `ecs-sg` (ADR-003). Execution role y task role: `LabRole` (el Learner Lab no permite crear roles).
 
 | Variable | dev | test | prod |
 |---|---|---|---|
 | `service_desired_count` | 1 | 1 | 2 |
 | `image_tag` | desde SSM | desde SSM | desde SSM |
+| `admin_secret_version` | 1 | 1 | 1 |
 
 ### Versión desplegada: `image_tag` en SSM
 

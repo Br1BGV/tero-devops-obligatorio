@@ -3,6 +3,7 @@ import path from 'path';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 
 const app = express();
+app.use(requestLog('ui'));
 
 const CATALOG_URL  = process.env.RETAIL_UI_ENDPOINTS_CATALOG  || 'http://catalog:8080';
 const CARTS_URL    = process.env.RETAIL_UI_ENDPOINTS_CARTS    || 'http://carts:8080';
@@ -23,4 +24,26 @@ app.use(express.static(path.join(__dirname, '../public')));
 app.get('/health', (_req, res) => res.send('OK'));
 
 const port = parseInt(process.env.PORT || '8080', 10);
-app.listen(port, () => console.log(`UI listening on :${port}`));
+app.listen(port, () => console.log(JSON.stringify({
+  time: new Date().toISOString(), level: 'info', service: 'ui', message: 'listening', port,
+})));
+
+function requestLog(service: string) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const started = Date.now();
+    res.on('finish', () => {
+      if (req.path === '/health' || req.path === '/metrics') return;
+      console.log(JSON.stringify({
+        time: new Date().toISOString(),
+        level: 'info',
+        service,
+        message: 'request',
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        latency_ms: Date.now() - started,
+      }));
+    });
+    next();
+  };
+}

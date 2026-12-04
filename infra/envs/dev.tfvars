@@ -17,3 +17,6 @@ db_backup_retention_days = 1
 redis_node_type          = "cache.t3.micro"
 
 service_desired_count = 1
+
+# Subir en uno para rotar la contraseña y la clave JWT del admin (docs/runbooks/rotacion-credenciales.md)
+admin_secret_version = 1

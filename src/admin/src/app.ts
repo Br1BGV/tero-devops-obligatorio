@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import path from 'path';
 
 const app = express();
+app.use(requestLog('admin'));
 app.use(express.json());
 app.use(cookieParser());
 
@@ -157,4 +158,26 @@ app.get('*', (_req: Request, res: Response): void => {
 });
 
 const port = parseInt(process.env.PORT || '8080');
-app.listen(port, () => console.log(`Admin listening on :${port}`));
+app.listen(port, () => console.log(JSON.stringify({
+  time: new Date().toISOString(), level: 'info', service: 'admin', message: 'listening', port,
+})));
+
+function requestLog(service: string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const started = Date.now();
+    res.on('finish', () => {
+      if (req.path === '/health' || req.path === '/metrics') return;
+      console.log(JSON.stringify({
+        time: new Date().toISOString(),
+        level: 'info',
+        service,
+        message: 'request',
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        latency_ms: Date.now() - started,
+      }));
+    });
+    next();
+  };
+}
