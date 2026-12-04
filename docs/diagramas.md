@@ -1,0 +1,234 @@
+# Diagramas
+
+Tres vistas del proyecto: la arquitectura en AWS, el pipeline de CI/CD y el modelo de
+ramificación. Están en Mermaid para que GitHub los dibuje directamente y para que se
+actualicen en el mismo PR que cambia lo que describen.
+
+Convención: `{env}` es `dev`, `test` o `prod`. Las líneas punteadas son tráfico de
+plataforma (imágenes, secretos, logs) o pasos todavía planificados, según se aclara en cada
+diagrama.
+
+## 1. Arquitectura en AWS (un ambiente)
+
+Cada ambiente es una copia de este diagrama con su propia VPC y su propio estado de
+Terraform. ECR y el bucket de estado son compartidos por los tres.
+
+```mermaid
+flowchart LR
+    cliente([Cliente de la tienda])
+    operador([Operador del admin])
+
+    subgraph aws["AWS us-east-1 · cuenta del Learner Lab · LabRole"]
+        direction LR
+
+        subgraph vpc["VPC tero-{env} · 10.10.0.0/16 · sin NAT Gateway (ADR-003)"]
+            direction LR
+            igw[Internet Gateway]
+
+            subgraph pub["Subnets públicas · us-east-1a y us-east-1b"]
+                direction TB
+                alb["ALB tero-{env}<br/>:80 → ui · :8081 → admin<br/>health check /health"]
+
+                subgraph ecs["ECS Fargate · cluster tero-{env} · Container Insights"]
+                    direction TB
+                    ui[ui]
+                    admin[admin]
+                    catalog[catalog]
+                    carts[carts]
+                    checkout[checkout]
+                    orders[orders]
+                end
+
+                dbinit["Tarea one-off db-init<br/>postgres:16-alpine"]
+            end
+
+            subgraph priv["Subnets privadas · us-east-1a y us-east-1b · sin salida a internet"]
+                direction TB
+                rds[("RDS PostgreSQL<br/>tero-{env}-postgres")]
+                redis[("ElastiCache Redis<br/>tero-{env}-redis")]
+            end
+
+            cloudmap{{"Cloud Map<br/>tero-{env}.local"}}
+        end
+
+        ecr[("ECR tero/*<br/>tag = SHA del commit")]
+        secrets["Secrets Manager<br/>credenciales de RDS<br/>tero-{env}/admin"]
+        ssm["SSM Parameter Store<br/>/tero/{env}/image_tag"]
+        logs["CloudWatch Logs<br/>/tero-{env}/{servicio}"]
+        s3[("S3 tero-tfstate-…<br/>estado de Terraform")]
+    end
+
+    cliente -->|HTTP :80| igw
+    operador -->|HTTP :8081| igw
+    igw --> alb
+    alb -->|:8080| ui
+    alb -->|:8080| admin
+
+    ui -->|":8080 vía Cloud Map"| catalog
+    ui --> carts
+    ui --> checkout
+    ui --> orders
+    checkout --> orders
+    ecs -.->|resolución DNS| cloudmap
+
+    catalog -->|:5432| rds
+    carts -->|:5432| rds
+    orders -->|:5432| rds
+    admin -->|:5432| rds
+    dbinit -->|crea bases y usuarios| rds
+    checkout -->|:6379| redis
+
+    ecs -.->|"pull de imágenes (IP pública)"| ecr
+    ecs -.->|secretos inyectados al arrancar| secrets
+    ecs -.->|logs awslogs| logs
+```
+
+Puntos que conviene saber leer en el diagrama:
+
+- **Sin NAT Gateway.** Las tareas de ECS van en las subnets públicas con IP pública para
+  llegar a ECR, Secrets Manager y CloudWatch por el Internet Gateway. Lo que las protege es
+  el security group: solo aceptan el puerto 8080 desde el ALB y entre ellas. RDS y Redis
+  quedan en las subnets privadas, sin ruta a internet, y solo aceptan tráfico desde el
+  security group de ECS. La justificación está en ADR-003.
+- **Descubrimiento de servicios.** Cada servicio se registra en Cloud Map como
+  `{servicio}.tero-{env}.local`, y la ui y checkout los llaman por ese nombre. Son las mismas
+  variables de entorno que en `docker-compose.yml`, con otra URL.
+- **Secretos.** Las credenciales de RDS las genera y rota AWS. El usuario, la contraseña y el
+  JWT del admin los genera Terraform (`tero-{env}/admin`). ECS los inyecta como variables de
+  entorno al arrancar la tarea; no pasan por el repositorio ni por la task definition en claro
+  (ADR-004).
+- **Qué versión corre.** La task definition usa la imagen `tero/{servicio}:{SHA}` y el SHA sale
+  del parámetro `/tero/{env}/image_tag`.
+- **Reglas de los security groups.** ALB: 80 y 8081 desde internet. ECS: 8080 desde el ALB
+  y desde sí mismo. RDS: 5432 desde ECS. Redis: 6379 desde ECS.
+
+## 2. Pipeline de CI/CD
+
+Hay tres workflows: `ci.yml` (aplicación), `terraform.yml` (infraestructura) y
+`security-ci.yml`. El tercero repite los escaneos de `ci.yml` y no se dibuja aparte.
+
+```mermaid
+flowchart TB
+    rama["Rama corta<br/>feature/* · fix/* · docs/*"] --> pr[Pull Request hacia main]
+
+    subgraph prchecks["Checks del PR (obligatorios para mergear)"]
+        direction LR
+        subgraph ciPR["ci.yml"]
+            direction TB
+            build["build × 6 servicios"]
+            test["test × 6 servicios"]
+            semgrep["Semgrep · SAST"]
+            gitleaks["Gitleaks · secretos"]
+            trivyfs["Trivy fs · dependencias"]
+        end
+        subgraph tfPR["terraform.yml · solo si cambia infra/"]
+            direction TB
+            validate["validate · fmt y validate<br/>stacks dev y shared"]
+            planPR["plan · se publica como<br/>comentario en el PR"]
+            validate --> planPR
+        end
+    end
+
+    pr --> prchecks
+    prchecks --> gate{"1 aprobación de otro integrante<br/>y todos los checks en verde"}
+    gate -->|squash and merge| main[(main)]
+
+    subgraph ciMain["ci.yml · push a main"]
+        direction TB
+        rerun["build, test y escaneos<br/>de nuevo sobre main"]
+        publish["publish × 6<br/>build → Trivy image HIGH/CRITICAL → push"]
+        rerun --> publish
+    end
+
+    subgraph tfMain["terraform.yml · push a main, si cambia infra/"]
+        direction TB
+        leeTag["lee /tero/dev/image_tag<br/>de SSM"]
+        planMain["plan → artefacto .tfplan"]
+        apply["apply del mismo .tfplan<br/>GitHub Environment dev / shared"]
+        leeTag --> planMain --> apply
+    end
+
+    main --> ciMain
+    main --> tfMain
+    publish --> ecr[("ECR tero/{servicio}:{SHA}<br/>tag inmutable")]
+    apply --> dev[Ambiente Dev]
+
+    subgraph ci3["CI-3 · planificado"]
+        direction TB
+        putDev["put-parameter /tero/dev/image_tag = SHA"]
+        applyDev["apply Dev"]
+        applyTest["put-parameter + apply Test"]
+        newman{"Newman contra alb_url<br/>flujo de compra"}
+        aprobacion{"Aprobación manual<br/>Environment prod"}
+        applyProd["put-parameter + apply Prod"]
+        putDev --> applyDev --> applyTest --> newman
+        newman -->|pasa| aprobacion --> applyProd
+    end
+
+    ecr -.-> putDev
+```
+
+Cómo leerlo:
+
+- **Una sola imagen por commit.** `publish` construye, escanea y sube la imagen con el SHA
+  del commit como tag. Si el tag ya existe, no la vuelve a subir. Los ambientes se diferencian
+  solo por el SHA que tiene cada parámetro `/tero/{env}/image_tag`, así que lo que llega a
+  Prod es exactamente lo que se probó en Test.
+- **Trivy corta antes de publicar.** Una vulnerabilidad HIGH o CRITICAL con parche disponible
+  hace fallar el job y la imagen no llega a ECR. Las excepciones están justificadas en
+  `docs/dso-excepciones.md`.
+- **La infraestructura la aplica el pipeline.** En el PR solo hay plan; el apply corre después
+  del merge y usa el mismo plan que se generó en ese run.
+- **CI-3 todavía no existe.** El bloque punteado es el diseño acordado: Dev automático, Test
+  con Newman como quality gate y Prod con aprobación manual. Este diagrama se actualiza en el
+  PR de CI-3.
+
+## 3. Modelo de ramificación: GitHub Flow
+
+El detalle y la justificación están en `docs/estrategia-ramificacion.md`. El gráfico usa PRs
+reales del repositorio (los nombres de rama de #25 y #27 están simplificados).
+
+```mermaid
+gitGraph
+    commit id: "base del proyecto"
+    branch feature/network
+    checkout feature/network
+    commit id: "IAC-2 red"
+    checkout main
+    merge feature/network id: "PR #14"
+    branch feature/sec-2-secretos
+    checkout feature/sec-2-secretos
+    commit id: "ADR-004"
+    checkout main
+    branch feature/iac-7-ecr
+    checkout feature/iac-7-ecr
+    commit id: "ECR compartido"
+    checkout main
+    merge feature/sec-2-secretos id: "PR #19"
+    merge feature/iac-7-ecr id: "PR #20"
+    branch feature/iac-4
+    checkout feature/iac-4
+    commit id: "RDS y Redis"
+    checkout main
+    merge feature/iac-4 id: "PR #25 squash"
+    branch feature/ci-2
+    checkout feature/ci-2
+    commit id: "push a ECR"
+    checkout main
+    merge feature/ci-2 id: "PR #27 squash"
+    branch feature/iac-3-ecs
+    checkout feature/iac-3-ecs
+    commit id: "ECS, ALB y Cloud Map"
+    commit id: "PR #31 en review" type: HIGHLIGHT
+```
+
+- `main` es la única rama de larga vida y está protegida: no admite push directo, exige un PR
+  con una aprobación de alguien distinto del autor y los checks de `ci.yml` en verde, sin
+  excepciones para administradores.
+- Las ramas se nombran `feature/`, `fix/` o `docs/` y se borran al mergear.
+- Hasta el PR #24 se mergeaba con merge commit. Desde el PR #25 se usa **squash and merge**:
+  cada tarjeta del tablero queda como un único commit en `main`, con el número de PR en el
+  mensaje. Mermaid dibuja el squash como un merge, pero en el historial real es un solo
+  commit.
+- Dos PRs pueden avanzar en paralelo (por ejemplo, #19 y #20), y cada uno se valida por
+  separado antes de integrarse.
