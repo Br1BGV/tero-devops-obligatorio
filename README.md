@@ -33,7 +33,7 @@ Si falta alguna variable obligatoria, `docker compose` aborta indicando cuál.
 - El job de CI «Calidad y SAST» es el quality gate de análisis estático. Semgrep corre con
   `p/ci` y `p/security-audit`, y el umbral es 0 hallazgos: si aparece uno, el pipeline falla.
 - Los archivos `infra/envs/*.tfvars` se versionan para parametrizar ambientes.
-- Los valores sensibles no se guardan en `.tfvars`; se gestionan en AWS SSM Parameter Store.
+- Los valores sensibles no se guardan en `.tfvars`; se guardan en AWS Secrets Manager (ADR-004).
 
 
 | Servicio | URL                                            |

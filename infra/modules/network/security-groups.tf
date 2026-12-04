@@ -14,6 +14,14 @@ resource "aws_security_group" "alb" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description = "Panel de administracion desde internet (mejora: limitar a IPs del equipo)"
+    from_port   = var.admin_port
+    to_port     = var.admin_port
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   egress {
     description = "Salida hacia las tareas de ECS"
     from_port   = 0

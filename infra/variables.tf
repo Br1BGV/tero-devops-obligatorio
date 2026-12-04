@@ -49,3 +49,18 @@ variable "redis_node_type" {
   description = "Tamaño del nodo de Redis del ambiente."
   type        = string
 }
+
+variable "image_tag" {
+  description = "Tag de las imágenes a desplegar: SHA del commit (lo pasa el pipeline desde SSM /tero/<env>/image_tag)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{40}$", var.image_tag))
+    error_message = "image_tag debe ser el SHA completo de un commit (40 caracteres hexadecimales). Nunca latest."
+  }
+}
+
+variable "service_desired_count" {
+  description = "Tareas por servicio en el ambiente."
+  type        = number
+}
