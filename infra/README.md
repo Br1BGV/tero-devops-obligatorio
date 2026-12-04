@@ -179,4 +179,36 @@ RDS crea solo la base `orders`. `scripts/db-init.sh <env>` lanza una tarea one-o
 - **`LabRole` como execution role y task role**: tiene más permisos de los necesarios. En una cuenta real irían dos roles de mínimo privilegio.
 - **Secretos del admin en el estado de Terraform** (ADR-004): mitigado con el bucket privado y cifrado.
 
-**Costo de dev:** seis tareas Fargate (≈ USD 0,07/h) y el ALB (≈ USD 0,02/h), además de RDS y Redis (≈ USD 0,04/h): unos USD 3 por día.
+**Costo de dev:** seis tareas Fargate (≈ USD 0,07/h), dos ALB (≈ USD 0,05/h), ocho IPv4 públicas (≈ USD 0,04/h), RDS y Redis (≈ USD 0,04/h): unos USD 4,5 a 5 por día. Cuando no se usa, las tareas se bajan a 0 (`aws ecs update-service --desired-count 0`).
+
+## Notificaciones: Lambda de alertas (SRV-1, ADR-006)
+
+Módulo `modules/notifications`, instanciado en `notifications.tf`. Una Lambda (`tero-<env>-notifier`, Python 3.12) recibe eventos de EventBridge, arma un mensaje legible y lo publica en el tópico SNS `tero-<env>-alertas`, que lo manda por email (`alert_email` en el `.tfvars`).
+
+| Regla de EventBridge | Qué detecta | Ambientes |
+|---|---|---|
+| `tero-<env>-ecs-tareas-fallidas` | Una tarea de un servicio se detiene con `TaskFailedToStart` o `EssentialContainerExited` (no los reemplazos normales de un deploy) | todos |
+| `tero-<env>-alarmas` | Una alarma `tero-<env>-*` de CloudWatch pasa a `ALARM` o vuelve a `OK` (OBS-4) | todos |
+| `tero-<env>-ecr-hallazgos` | El escaneo de ECR de una imagen `tero/*` termina con hallazgos CRITICAL o HIGH | solo donde `alert_on_ecr_findings = true` (dev), porque ECR es compartido |
+
+- **Rol:** `LabRole` (el Learner Lab no permite crear roles). Logs de la Lambda en `/aws/lambda/tero-<env>-notifier`, 7 días.
+- **Primer apply:** AWS manda un mail para confirmar la suscripción. Hasta que se confirma, SNS no entrega mensajes.
+- **Empaquetado:** el provider `archive` genera `modules/notifications/build/notifier.zip` en el plan (ignorado por git). El workflow de Terraform lo guarda junto con el plan, porque el apply corre en otro job.
+
+**Probar de punta a punta (SRV-2)**, sin romper nada:
+
+```bash
+cd infra
+FN=$(terraform output -raw notifier_function_name)
+
+# 1. Invocar la Lambda con eventos de ejemplo (ECR, tarea fallida, alarma)
+for e in ecr-scan ecs-tarea alarma; do
+  aws lambda invoke --function-name "$FN" --cli-binary-format raw-in-base64-out \
+    --payload "file://modules/notifications/lambda/eventos/$e.json" /dev/stdout
+done
+
+# 2. Camino completo por EventBridge: forzar una alarma real a ALARM (OBS-4)
+aws cloudwatch set-alarm-state --alarm-name <alarma tero-dev-*> --state-value ALARM --state-reason "Prueba SRV-2"
+```
+
+Cada invocación tiene que llegar como un email con el asunto `[tero-dev] …`. Los eventos de ejemplo están en `modules/notifications/lambda/eventos/`.

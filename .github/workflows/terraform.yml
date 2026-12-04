@@ -151,7 +151,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tfplan-${{ matrix.stack }}
-          path: ${{ matrix.dir }}/${{ matrix.stack }}.tfplan
+          # El zip de la Lambda notificadora (SRV-1) lo genera el plan y lo necesita el apply
+          path: |
+            ${{ matrix.dir }}/${{ matrix.stack }}.tfplan
+            ${{ matrix.dir }}/modules/notifications/build/notifier.zip
           retention-days: 1
 
   # ---------------------------------------------------------------
