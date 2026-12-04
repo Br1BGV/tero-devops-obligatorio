@@ -94,7 +94,7 @@ terraform plan
 
 **Decisiones:**
 
-- **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`.
+- **Tags inmutables (`IMMUTABLE`)**: el tag es el SHA del commit y nunca se reemplaza, así la imagen probada en Dev es exactamente la que llega a Prod. No se usa `latest`. El workflow `.github/workflows/ci.yml` publica ese tag al integrar a `main`, después de los gates de CI y de escanear con Trivy la imagen que se sube.
 - **`scan_on_push`**: escaneo básico de vulnerabilidades en ECR para cada imagen publicada. Complementa a Trivy, que corta el pipeline antes de publicar.
 - **Cifrado AES256** (claves administradas por AWS), igual que el bucket del estado.
 - **Ciclo de vida**: las imágenes sin tag se borran al día, y se conservan las últimas `images_to_keep` por repositorio, para controlar el costo de almacenamiento.
@@ -123,3 +123,49 @@ Las bases `catalogdb` y `cartdb` y la tabla `cart_items` se crean en IAC-8 (tare
 - **Sin Multi-AZ, sin snapshot final y sin protección contra borrado**: permite destruir los ambientes del laboratorio. En producción real irían Multi-AZ, `deletion_protection` y snapshot final.
 
 **Costo:** RDS `db.t3.micro` y Redis `cache.t3.micro` suman alrededor de USD 0,04 por hora por ambiente, mientras estén encendidos. Test y prod se levantan solo para las pruebas y la evidencia, y después se destruyen.
+
+## Servicios: ECS Fargate y ALB (IAC-3)
+
+Por ambiente, en la raíz `infra/` (`ecs.tf`, `alb.tf`, `secrets.tf`, `db-init.tf`):
+
+- **Cluster** `tero-<env>` con Container Insights.
+- **Seis servicios** (`ui`, `admin`, `catalog`, `carts`, `checkout`, `orders`) con el módulo reutilizable `modules/ecs-service`: task definition Fargate (0,25 vCPU, 512 MB), servicio con circuit breaker y rollback automático, log group `/tero-<env>/<servicio>` (7 días), registrado en el ALB público (ui, admin) o en el interno (el resto).
+- **ALB público:** puerto 80 hacia `ui` (tienda) y puerto 8081 hacia `admin` (panel). Health check en `/health`.
+- **ALB interno** (ADR-005): los microservicios se llaman a través de él, con un puerto por servicio: catalog 9001, carts 9002, checkout 9003 y orders 9004. Reemplaza los nombres de docker-compose (`http://catalog:8080` pasa a `http://<alb interno>:9001`); las variables de entorno son las mismas que en `docker-compose.yml`. Solo tiene IP privada y su security group acepta esos puertos solo desde la VPC.
+- **Secretos** (ADR-004): las credenciales de PostgreSQL salen del secreto que gestiona RDS; las del admin (`tero-<env>/admin`: `username`, `password`, `jwt_secret`) las genera Terraform con `random_password`.
+- Tareas en subnets públicas con IP pública y `ecs-sg` (ADR-003). Execution role y task role: `LabRole` (el Learner Lab no permite crear roles).
+
+| Variable | dev | test | prod |
+|---|---|---|---|
+| `service_desired_count` | 1 | 1 | 2 |
+| `image_tag` | desde SSM | desde SSM | desde SSM |
+
+### Versión desplegada: `image_tag` en SSM
+
+`image_tag` es obligatoria y tiene que ser el SHA completo de un commit (la validación rechaza `latest`). El tag desplegado en cada ambiente vive en el parámetro de SSM `/tero/<env>/image_tag`:
+
+- **CI-3** lo escribe al desplegar una versión nueva.
+- **El workflow de Terraform** lo lee (`TF_VAR_image_tag`) para que un cambio de infraestructura no vuelva a una versión anterior de la aplicación.
+
+El parámetro se crea a mano una sola vez por ambiente, con el SHA de imágenes que ya estén en ECR (único recurso fuera de Terraform junto con el bucket del estado):
+
+```bash
+aws ssm put-parameter --name /tero/dev/image_tag --type String --value <SHA>
+```
+
+A mano, para un plan local: `terraform plan -var-file=envs/dev.tfvars -var="image_tag=$(aws ssm get-parameter --name /tero/dev/image_tag --query Parameter.Value --output text)"`.
+
+### Inicializar las bases (IAC-8)
+
+RDS crea solo la base `orders`. `scripts/db-init.sh <env>` lanza una tarea one-off de ECS (imagen `postgres:16-alpine`, dentro de la VPC) que ejecuta `infra/db-init.sql`: crea `catalogdb`, `cartdb` y la tabla `cart_items`. Es idempotente. Al terminar reinicia `catalog` y `carts`, que en el primer despliegue arrancan antes de que existan sus bases.
+
+**Primer despliegue de un ambiente:** apply (pipeline) → `scripts/db-init.sh <env>` → abrir el output `alb_url`.
+
+**Riesgos aceptados:**
+
+- **HTTP sin TLS** en el ALB: el laboratorio no tiene dominio ni certificado de ACM.
+- **Panel de administración abierto en el puerto 8081**: lo protege el login con contraseña aleatoria. Mejora: limitar el puerto a las IPs del equipo.
+- **`LabRole` como execution role y task role**: tiene más permisos de los necesarios. En una cuenta real irían dos roles de mínimo privilegio.
+- **Secretos del admin en el estado de Terraform** (ADR-004): mitigado con el bucket privado y cifrado.
+
+**Costo de dev:** seis tareas Fargate (≈ USD 0,07/h) y el ALB (≈ USD 0,02/h), además de RDS y Redis (≈ USD 0,04/h): unos USD 3 por día.

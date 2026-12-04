@@ -23,6 +23,11 @@ output "alb_security_group_id" {
   value       = aws_security_group.alb.id
 }
 
+output "internal_alb_security_group_id" {
+  description = "Security group del ALB interno, por el que se llaman los microservicios (ADR-005)."
+  value       = aws_security_group.internal_alb.id
+}
+
 output "ecs_security_group_id" {
   description = "Security group de las tareas de ECS."
   value       = aws_security_group.ecs.id

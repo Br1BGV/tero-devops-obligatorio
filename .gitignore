@@ -27,6 +27,7 @@ venv/
 # Reportes de herramientas de análisis
 trivy-report.*
 gitleaks-report.*
+semgrep.json
 .scannerwork/
 coverage/
 

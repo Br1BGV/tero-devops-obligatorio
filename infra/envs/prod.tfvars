@@ -15,3 +15,5 @@ private_subnets = {
 db_instance_class        = "db.t3.small"
 db_backup_retention_days = 7
 redis_node_type          = "cache.t3.small"
+
+service_desired_count = 2

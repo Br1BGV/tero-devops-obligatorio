@@ -47,3 +47,23 @@ output "redis_url" {
   description = "URL de Redis para checkout."
   value       = module.data.redis_url
 }
+
+output "alb_url" {
+  description = "URL pública de la tienda (ui). El admin está en el mismo host, puerto 8081."
+  value       = "http://${aws_lb.this.dns_name}"
+}
+
+output "ecs_cluster_name" {
+  description = "Cluster de ECS del ambiente (CI-3, runbooks y db-init)."
+  value       = aws_ecs_cluster.this.name
+}
+
+output "ecs_security_group_id" {
+  description = "Security group de las tareas (para tareas one-off como db-init)."
+  value       = module.network.ecs_security_group_id
+}
+
+output "db_init_task_definition" {
+  description = "Task definition de IAC-8 (crear catalogdb, cartdb y cart_items)."
+  value       = aws_ecs_task_definition.db_init.family
+}

@@ -30,8 +30,10 @@ Si falta alguna variable obligatoria, `docker compose` aborta indicando cuál.
   El detalle de cada excepción aceptada está en `docs/dso-excepciones.md`.
 - El pipeline de seguridad (`.github/workflows/security-ci.yml`) ejecuta Gitleaks, Trivy
   filesystem y Semgrep en PR/push a `main`.
+- El job de CI «Calidad y SAST» es el quality gate de análisis estático. Semgrep corre con
+  `p/ci` y `p/security-audit`, y el umbral es 0 hallazgos: si aparece uno, el pipeline falla.
 - Los archivos `infra/envs/*.tfvars` se versionan para parametrizar ambientes.
-- Los valores sensibles no se guardan en `.tfvars`; se gestionan en AWS SSM Parameter Store.
+- Los valores sensibles no se guardan en `.tfvars`; se guardan en AWS Secrets Manager (ADR-004).
 
 
 | Servicio | URL                                            |
@@ -58,9 +60,21 @@ docker compose up --build <servicio>
 docker compose logs -f <servicio>
 ```
 
+<<<<<<< HEAD
 ## Interpretación de las pruebas
 
 Newman contra el stack local recorrió catálogo, carrito, checkout y órdenes: 6 requests, 6 assertions y ninguna falló. El producto tomado del catálogo quedó en el carrito, el checkout sumó envío 10 y tax 5 al precio, y `orders` devolvió la orden con ese producto; un checkout inexistente respondió 404. El hallazgo es que la suite es corta: los tests del CI cubren la salud o una función puntual de cada servicio, y este flujo no prueba un carrito vacío, un submit sin checkout previo ni un fallo de `orders`. Conviene no tomar esta corrida como cobertura de la lógica de negocio; el siguiente caso útil es el submit sin update, que hoy no está assertado.
+=======
+## Pruebas funcionales
+
+Con el stack levantado (`docker compose up`), Newman recorre el flujo por la UI en el puerto 8080: toma un producto del catálogo, lo guarda en el carrito, arma el checkout, confirma la orden y la lee en orders. La segunda prueba pide un checkout que no existe y espera un 404.
+
+```bash
+npx --yes newman@6 run tests/newman/flujo-compra.postman_collection.json
+```
+
+---
+>>>>>>> main
 
 
 
