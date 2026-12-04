@@ -47,22 +47,6 @@ resource "aws_ecs_task_definition" "this" {
   ])
 }
 
-# Cómo lo encuentran los demás servicios: <servicio>.<namespace> (Cloud Map)
-resource "aws_service_discovery_service" "this" {
-  name          = var.name
-  force_destroy = true
-
-  dns_config {
-    namespace_id   = var.service_discovery_namespace_id
-    routing_policy = "MULTIVALUE"
-
-    dns_records {
-      type = "A"
-      ttl  = 10
-    }
-  }
-}
-
 # Cuántas copias mantener corriendo, dónde y detrás de qué
 resource "aws_ecs_service" "this" {
   name            = var.name
@@ -78,11 +62,7 @@ resource "aws_ecs_service" "this" {
     assign_public_ip = true # sin NAT: la IP pública permite bajar la imagen de ECR (ADR-003)
   }
 
-  service_registries {
-    registry_arn = aws_service_discovery_service.this.arn
-  }
-
-  # Solo ui y admin se registran en el ALB
+  # ui y admin van en el ALB público; catalog, carts, checkout y orders en el interno (ADR-005)
   dynamic "load_balancer" {
     for_each = var.target_group_arn == null ? [] : [var.target_group_arn]
     content {

@@ -85,13 +85,8 @@ variable "secrets" {
 
 # --- Cómo se lo encuentra ---
 
-variable "service_discovery_namespace_id" {
-  description = "Namespace de Cloud Map: el servicio queda como <name>.<namespace>."
-  type        = string
-}
-
 variable "target_group_arn" {
-  description = "Target group del ALB, solo para los servicios expuestos (ui y admin). null = sin ALB."
+  description = "Target group (ALB público o interno) donde se registran las tareas. null = sin balanceador."
   type        = string
   default     = null
 }

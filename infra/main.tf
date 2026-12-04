@@ -19,6 +19,12 @@ module "network" {
   vpc_cidr        = var.vpc_cidr
   public_subnets  = var.public_subnets
   private_subnets = var.private_subnets
+
+  # Un puerto por microservicio en el ALB interno (alb.tf)
+  internal_lb_ports = {
+    from = min(values(local.internal_ports)...)
+    to   = max(values(local.internal_ports)...)
+  }
 }
 
 # Próximos módulos:

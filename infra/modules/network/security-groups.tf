@@ -36,7 +36,36 @@ resource "aws_security_group" "alb" {
 }
 
 # ---------------------------------------------------------------
-# Tareas de ECS: solo reciben tráfico del ALB y de otras tareas
+# ALB interno: así se llaman los microservicios entre sí (ADR-005)
+# ---------------------------------------------------------------
+resource "aws_security_group" "internal_alb" {
+  name        = "${var.name_prefix}-internal-alb-sg"
+  description = "Permite los puertos de los microservicios solo desde dentro de la VPC"
+  vpc_id      = aws_vpc.this.id
+
+  ingress {
+    description = "Puertos de catalog, carts, checkout y orders desde la VPC"
+    from_port   = var.internal_lb_ports.from
+    to_port     = var.internal_lb_ports.to
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
+  }
+
+  egress {
+    description = "Salida hacia las tareas de ECS"
+    from_port   = var.app_port
+    to_port     = var.app_port
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
+  }
+
+  tags = {
+    Name = "${var.name_prefix}-internal-alb-sg"
+  }
+}
+
+# ---------------------------------------------------------------
+# Tareas de ECS: solo reciben tráfico de los dos ALB y de otras tareas
 # ---------------------------------------------------------------
 resource "aws_security_group" "ecs" {
   name        = "${var.name_prefix}-ecs-sg"
@@ -49,6 +78,14 @@ resource "aws_security_group" "ecs" {
     to_port         = var.app_port
     protocol        = "tcp"
     security_groups = [aws_security_group.alb.id]
+  }
+
+  ingress {
+    description     = "Puerto de la app desde el ALB interno"
+    from_port       = var.app_port
+    to_port         = var.app_port
+    protocol        = "tcp"
+    security_groups = [aws_security_group.internal_alb.id]
   }
 
   ingress {
