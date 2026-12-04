@@ -129,6 +129,16 @@ Las bases `catalogdb` y `cartdb` y la tabla `cart_items` se crean en IAC-8 (tare
 Por ambiente, en la raíz `infra/` (`ecs.tf`, `alb.tf`, `secrets.tf`, `db-init.tf`):
 
 - **Cluster** `tero-<env>` con Container Insights.
+- **Logs (OBS-1):** cada request sale a stdout como una línea JSON (`time`, `level`, `service`, `method`, `path`, `status`, `latency_ms`). El driver `awslogs` las junta en CloudWatch, un grupo por servicio: `/tero-<env>/{ui,admin,catalog,carts,checkout,orders}`. `/health` y `/metrics` no se loguean. En Logs Insights, con esos grupos seleccionados:
+
+  ```
+  fields @timestamp, service, method, path, status, latency_ms
+  | filter status >= 400
+  | sort @timestamp desc
+  | limit 50
+  ```
+
+  `filter service = "catalog"` acota a un servicio. `filter path = "/catalog/products"` acota a una ruta.
 - **Seis servicios** (`ui`, `admin`, `catalog`, `carts`, `checkout`, `orders`) con el módulo reutilizable `modules/ecs-service`: task definition Fargate (0,25 vCPU, 512 MB), servicio con circuit breaker y rollback automático, log group `/tero-<env>/<servicio>` (7 días), registrado en el ALB público (ui, admin) o en el interno (el resto).
 - **ALB público:** puerto 80 hacia `ui` (tienda) y puerto 8081 hacia `admin` (panel). Health check en `/health`.
 - **ALB interno** (ADR-005): los microservicios se llaman a través de él, con un puerto por servicio: catalog 9001, carts 9002, checkout 9003 y orders 9004. Reemplaza los nombres de docker-compose (`http://catalog:8080` pasa a `http://<alb interno>:9001`); las variables de entorno son las mismas que en `docker-compose.yml`. Solo tiene IP privada y su security group acepta esos puertos solo desde la VPC.
