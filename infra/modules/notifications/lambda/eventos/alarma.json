@@ -1,0 +1,15 @@
+{
+  "version": "0",
+  "id": "00000000-0000-0000-0000-000000000003",
+  "detail-type": "CloudWatch Alarm State Change",
+  "source": "aws.cloudwatch",
+  "account": "653081778998",
+  "time": "2026-12-05T12:00:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "alarmName": "tero-dev-demo",
+    "state": {"value": "ALARM", "reason": "Evento de ejemplo para la demostración de SRV-2."},
+    "previousState": {"value": "OK"}
+  }
+}

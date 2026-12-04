@@ -67,3 +67,13 @@ output "db_init_task_definition" {
   description = "Task definition de IAC-8 (crear catalogdb, cartdb y cart_items)."
   value       = aws_ecs_task_definition.db_init.family
 }
+
+output "alerts_topic_arn" {
+  description = "Tópico de SNS de alertas del ambiente (SRV-1 y alarmas de OBS-4)."
+  value       = module.notifications.topic_arn
+}
+
+output "notifier_function_name" {
+  description = "Lambda notificadora, para probarla con aws lambda invoke (SRV-2)."
+  value       = module.notifications.function_name
+}

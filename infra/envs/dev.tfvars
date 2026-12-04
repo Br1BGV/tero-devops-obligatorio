@@ -20,3 +20,7 @@ service_desired_count = 1
 
 # Subir en uno para rotar la contraseña y la clave JWT del admin (docs/runbooks/rotacion-credenciales.md)
 admin_secret_version = 1
+
+# Notificaciones (SRV-1). ECR es compartido: sus hallazgos se notifican solo desde dev
+alert_email           = "brunogasso2@gmail.com"
+alert_on_ecr_findings = true

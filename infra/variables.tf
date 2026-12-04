@@ -74,3 +74,18 @@ variable "admin_secret_version" {
     error_message = "admin_secret_version debe ser un entero mayor o igual a 1."
   }
 }
+
+variable "alert_email" {
+  description = "Email que recibe las alertas del ambiente (SRV-1). Hay que confirmar la suscripción de SNS una vez."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@ ]+@[^@ ]+\\.[^@ ]+$", var.alert_email))
+    error_message = "alert_email debe ser una dirección de email."
+  }
+}
+
+variable "alert_on_ecr_findings" {
+  description = "Notificar hallazgos CRITICAL o HIGH del escaneo de ECR. ECR es compartido: true en un solo ambiente (dev)."
+  type        = bool
+}
