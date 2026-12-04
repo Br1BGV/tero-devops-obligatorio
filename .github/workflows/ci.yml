@@ -221,8 +221,8 @@ jobs:
             --query 'imageDetails[0].imageDigest' --output text)"
           echo "tero/${repo}@${digest} tag ${IMAGE_TAG}" >> "$GITHUB_STEP_SUMMARY"
 
-  # El mismo SHA, sin reconstruir. Dev primero; Test solo si Newman pasa;
-  # Prod espera la aprobación del Environment prod.
+  # El mismo SHA, sin reconstruir. Dev primero. Si Newman pasa, Test y Prod
+  # esperan cada uno el revisor de su Environment de GitHub.
   deploy-dev:
     name: Deploy Dev
     needs: publish

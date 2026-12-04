@@ -158,10 +158,11 @@ flowchart TB
         direction TB
         applyDev["apply Dev<br/>mismo SHA"]
         newman{"Newman contra alb_url<br/>flujo de compra"}
+        aprobacionTest{"Aprobación manual<br/>Environment test"}
         applyTest["apply Test<br/>mismo SHA"]
-        aprobacion{"Aprobación manual<br/>Environment prod"}
+        aprobacionProd{"Aprobación manual<br/>Environment prod"}
         applyProd["apply Prod<br/>mismo SHA"]
-        applyDev --> newman -->|pasa| applyTest --> aprobacion --> applyProd
+        applyDev --> newman -->|pasa| aprobacionTest --> applyTest --> aprobacionProd --> applyProd
     end
 
     ecr -.-> applyDev
@@ -178,9 +179,10 @@ Cómo leerlo:
   `docs/dso-excepciones.md`.
 - **La infraestructura la aplica el pipeline.** En el PR solo hay plan; el apply corre después
   del merge y usa el mismo plan que se generó en ese run.
-- **CI-3 promueve el SHA publicado.** Después del push a ECR despliega Dev, corre Newman
-  contra la tienda y, si pasa, despliega Test. Prod espera la aprobación del Environment
-  `prod` y aplica el mismo SHA, sin construir de nuevo.
+- **CI-3 promueve el SHA publicado.** Después del push a ECR despliega Dev y corre Newman
+  contra esa tienda. Si pasa, Test y Prod esperan cada uno la aprobación de su Environment
+  y aplican el mismo SHA, sin construir de nuevo. El revisor de Test es por el costo del
+  Learner Lab; el gate de calidad entre Dev y Test sigue siendo Newman.
 
 ## 3. Modelo de ramificación: GitHub Flow
 

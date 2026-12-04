@@ -104,6 +104,16 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: bash scripts/db-init.sh "$DEPLOY_ENV"
 
+      # db-init relanza catalog y carts y vuelve enseguida. Sin esta espera,
+      # el balanceador sigue mandando tráfico a las tareas viejas.
+      - name: Esperar el despliegue
+        run: |
+          cluster="$(terraform output -raw ecs_cluster_name)"
+          aws ecs wait services-stable \
+            --cluster "$cluster" \
+            --services ui admin catalog carts checkout orders \
+            --region "$AWS_REGION"
+
       - id: url
         name: URL del ambiente
         run: echo "alb_url=$(terraform output -raw alb_url)" >> "$GITHUB_OUTPUT"
