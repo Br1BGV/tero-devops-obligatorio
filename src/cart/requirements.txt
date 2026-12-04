@@ -1,5 +1,27 @@
+# Todas las dependencias fijadas, también las transitivas, para que cada build
+# instale exactamente lo mismo. El 04/12/2026 salió opentelemetry-api 1.46.0
+# (dependencia de fastapi, sin tope) y rompió carts sin cambiar nuestro código.
+# Para actualizar: cambiar la versión acá, construir la imagen y correr los tests.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
 fastapi==0.165.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
-psycopg2-binary==2.9.9
+h11==0.16.0
+httptools==0.9.0
+idna==3.21
+opentelemetry-api==1.45.3
 prometheus-fastapi-instrumentator==8.1.0
+prometheus_client==0.26.0
+psycopg2-binary==2.9.9
+pydantic==2.9.2
+pydantic_core==2.23.4
+python-dotenv==1.2.4
+PyYAML==6.0.4
+starlette==1.10.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+uvicorn[standard]==0.30.6
+uvloop==0.23.0
+watchfiles==1.3.0
+websockets==17.4

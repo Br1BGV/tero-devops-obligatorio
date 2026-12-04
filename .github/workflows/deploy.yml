@@ -114,6 +114,27 @@ jobs:
             --services ui admin catalog carts checkout orders \
             --region "$AWS_REGION"
 
+      # services-stable también se cumple si el circuit breaker volvió a la versión
+      # anterior (pasó con carts el 04/12): comprobar que los seis corren el SHA nuevo.
+      - name: Verificar la versión desplegada
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          cluster="$(terraform output -raw ecs_cluster_name)"
+          fallidos=0
+          for svc in ui admin catalog carts checkout orders; do
+            td="$(aws ecs describe-services --cluster "$cluster" --services "$svc" \
+              --query 'services[0].taskDefinition' --output text --region "$AWS_REGION")"
+            image="$(aws ecs describe-task-definition --task-definition "$td" \
+              --query 'taskDefinition.containerDefinitions[0].image' --output text --region "$AWS_REGION")"
+            echo "$svc: $image"
+            if [ "${image##*:}" != "$IMAGE_TAG" ]; then
+              echo "::error::$svc no corre $IMAGE_TAG sino $image (posible rollback del circuit breaker)"
+              fallidos=1
+            fi
+          done
+          exit "$fallidos"
+
       - id: url
         name: URL del ambiente
         run: echo "alb_url=$(terraform output -raw alb_url)" >> "$GITHUB_OUTPUT"
