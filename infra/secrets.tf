@@ -1,13 +1,23 @@
 # Secretos del panel de administración (ADR-004). Los valores los genera
 # Terraform y quedan en el estado, que está cifrado en S3 (ADR-002).
+# Rotación (SEC-3): subir admin_secret_version en el .tfvars del ambiente
+# reemplaza los dos valores. Ver docs/runbooks/rotacion-credenciales.md.
 resource "random_password" "admin" {
   length           = 24
   override_special = "!#%*-_=+"
+
+  keepers = {
+    version = var.admin_secret_version
+  }
 }
 
 resource "random_password" "admin_jwt" {
   length  = 48
   special = false
+
+  keepers = {
+    version = var.admin_secret_version
+  }
 }
 
 resource "aws_secretsmanager_secret" "admin" {
