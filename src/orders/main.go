@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -77,7 +78,12 @@ func main() {
 		log.Fatal("Failed to migrate schema:", err)
 	}
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{
+		SkipPaths: []string{"/health", "/metrics"},
+		Formatter: jsonAccessLog("orders"),
+	}))
 
 	p := ginprometheus.NewPrometheus("gin")
 	p.Use(r)
@@ -156,4 +162,23 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func jsonAccessLog(service string) gin.LogFormatter {
+	return func(p gin.LogFormatterParams) string {
+		line, err := json.Marshal(map[string]any{
+			"time":       p.TimeStamp.UTC().Format(time.RFC3339),
+			"level":      "info",
+			"service":    service,
+			"message":    "request",
+			"method":     p.Method,
+			"path":       p.Path,
+			"status":     p.StatusCode,
+			"latency_ms": p.Latency.Milliseconds(),
+		})
+		if err != nil {
+			return ""
+		}
+		return string(line) + "\n"
+	}
 }
