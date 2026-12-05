@@ -3,7 +3,7 @@
 resource "aws_ecs_cluster" "this" {
   name = local.name_prefix
 
-  # Métricas de CPU y memoria por servicio y tarea (base de OBS-2)
+  # CPU y memoria por servicio (OBS-2). Latencia y errores: metric filters del módulo ecs-service.
   setting {
     name  = "containerInsights"
     value = "enabled"

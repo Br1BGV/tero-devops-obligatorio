@@ -139,6 +139,14 @@ Por ambiente, en la raíz `infra/` (`ecs.tf`, `alb.tf`, `secrets.tf`, `db-init.t
   ```
 
   `filter service = "catalog"` acota a un servicio. `filter path = "/catalog/products"` acota a una ruta.
+- **Métricas (OBS-2).** La letra pide CPU y memoria, o latencia y errores. El backlog pide las dos cosas, para los seis servicios.
+  - Infraestructura: CloudWatch, namespace `AWS/ECS`, dimensiones `ClusterName = tero-<env>` y `ServiceName` (`ui`, `admin`, `catalog`, `carts`, `checkout`, `orders`). `CPUUtilization` y `MemoryUtilization`. Container Insights del cluster publica el detalle en `ECS/ContainerInsights` (`CpuUtilized`, `MemoryUtilized`).
+  - Aplicación: cada línea de request de esos logs genera métricas en el namespace `Tero/tero-<env>`, dimensión `Service`. `Requests` (cantidad), `Errors` (status 400 o más) y `Latency` (milisegundos de `latency_ms`). `/health` y `/metrics` no entran, porque no se loguean. Aparecen recién después del apply, y solo con tráfico nuevo.
+
+  ```bash
+  aws cloudwatch list-metrics --namespace Tero/tero-dev
+  ```
+- **Dashboard y alarmas (OBS-3, OBS-4)** en `observability.tf`. Dashboard `tero-<env>`: CPU, memoria y red por servicio, requests, 5xx, latencia y hosts sanos del ALB público, y las métricas de aplicación de OBS-2 (`terraform output -raw dashboard_url`). Alarmas `tero-<env>-ui-sin-hosts-sanos` (disponibilidad: HealthyHostCount de ui < 1 durante 2 min), `tero-<env>-alb-5xx` (errores: más de 5 respuestas 5xx en 5 min) y `tero-<env>-alb-latencia-p95` (rendimiento: p95 > 1 s en 5 min). Seguridad: los hallazgos HIGH/CRITICAL de ECR llegan por mail (SRV-1). No tienen `alarm_actions`: la regla `alarmas` de SRV-1 las manda por mail. Procedimiento de respuesta: `docs/runbooks/alertas.md`.
 - **Seis servicios** (`ui`, `admin`, `catalog`, `carts`, `checkout`, `orders`) con el módulo reutilizable `modules/ecs-service`: task definition Fargate (0,25 vCPU, 512 MB), servicio con circuit breaker y rollback automático, log group `/tero-<env>/<servicio>` (7 días), registrado en el ALB público (ui, admin) o en el interno (el resto).
 - **ALB público:** puerto 80 hacia `ui` (tienda) y puerto 8081 hacia `admin` (panel). Health check en `/health`.
 - **ALB interno** (ADR-005): los microservicios se llaman a través de él, con un puerto por servicio: catalog 9001, carts 9002, checkout 9003 y orders 9004. Reemplaza los nombres de docker-compose (`http://catalog:8080` pasa a `http://<alb interno>:9001`); las variables de entorno son las mismas que en `docker-compose.yml`. Solo tiene IP privada y su security group acepta esos puertos solo desde la VPC.
