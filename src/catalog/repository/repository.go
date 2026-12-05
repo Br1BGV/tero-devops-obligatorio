@@ -9,7 +9,7 @@ import (
 	"retail-store/catalog/config"
 	"retail-store/catalog/model"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/plugin/opentelemetry/tracing"
 )
