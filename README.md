@@ -227,6 +227,13 @@ npx --yes newman@6 run tests/newman/flujo-compra.postman_collection.json
 
 
 
+## Documentación
+
+- Decisiones de diseño (ADR): [docs/adr](docs/adr/README.md)
+- Lecciones aprendidas: [docs/lecciones-aprendidas.md](docs/lecciones-aprendidas.md)
+- Uso de IA generativa: [docs/uso-de-ia.md](docs/uso-de-ia.md)
+- Diagramas y estrategia de ramas: [docs/diagramas.md](docs/diagramas.md), [docs/estrategia-ramificacion.md](docs/estrategia-ramificacion.md)
+
 ## Estructura del repositorio
 
 ```
