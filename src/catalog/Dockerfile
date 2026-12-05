@@ -5,10 +5,11 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-# SQLite (modo in-memory) se compila con cgo, así que el binario no es estático.
-RUN CGO_ENABLED=1 GOOS=linux go build -o /out/catalog .
+# SQLite en memoria con un driver en Go puro (glebarez/sqlite): binario estático, sin cgo.
+# La imagen final no trae libc ni libssl (hallazgos de ECR, EXC-002).
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/catalog .
 
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /out/catalog /catalog
 USER nonroot:nonroot
 EXPOSE 8080
