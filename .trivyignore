@@ -1,3 +1,2 @@
-# EXC-002: distroless/base-debian12 todavía incluye libssl3 3.0.20-1~deb12u2.
-# El parche 3.0.22-1~deb12u2 está en Debian y esa imagen no puede instalarlo.
-CVE-2026-84782
+# Sin excepciones por CVE.
+# CVE-2026-84782 (libssl3 de distroless/base-debian12) dejó de aplicar: catalog usa static-debian12 (EXC-002).

@@ -34,6 +34,18 @@ El escaneo local de las seis imágenes, con los mismos flags del workflow, termi
 | ID | Hallazgo | Por qué no se remedia ahora | Control |
 | --- | --- | --- | --- |
 | EXC-001 | Gitleaks detecta credenciales de desarrollo del commit inicial `56fd8cb` | Esas cadenas ya no están en el árbol, pero siguen en el historial. Reescribirlo no aporta a la entrega. | `.gitleaksignore` cubre solo esos fingerprints. Un secreto nuevo sigue fallando el build. |
-| EXC-002 | CVE HIGH de Debian 13 marcados `affected` y sin versión corregida. Además, CVE-2026-84782 en `libssl3` de `gcr.io/distroless/base-debian12` (`3.0.20-1~deb12u2`; el parche es `3.0.22-1~deb12u2`) | No hay paquete corregido que instalar, o la base distroless no tiene gestor de paquetes para aplicarlo. | `--ignore-unfixed` para los que no tienen parche. CVE-2026-84782 está en `.trivyignore`. Cualquier otro HIGH o CRITICAL con parche falla el job. Cuando la base incorpore el arreglo, el pipeline vuelve a fallar hasta actualizarla. |
+| EXC-002 | CVE HIGH de Debian 13 marcados `affected` y sin versión corregida; por ejemplo, 4 HIGH en `util-linux 2.41.5-0+deb13u1` de `carts` | No hay paquete corregido que instalar. `util-linux` es esencial y no se puede quitar. | `--ignore-unfixed` para los que no tienen parche. Cualquier otro HIGH o CRITICAL con parche falla el job. `apt-get upgrade` en cada build. Mail de ECR por cada hallazgo (SRV-1). |
 
 La publicación a ECR corre en el job Publicar de `ci.yml`, solo al integrar a `main`. Ese job espera a que pasen build, tests, Semgrep, Gitleaks y Trivy filesystem, vuelve a construir la imagen, la escanea y recién entonces hace el push. El tag es el SHA del commit. No se publica `latest`. Un HIGH o CRITICAL con parche deja la imagen fuera del registry.
+
+## Escaneo de ECR de las imágenes publicadas (`20e5e31`)
+
+ECR escanea cada imagen al recibirla, con una base de datos distinta de la de Trivy. Por eso encontró hallazgos que el gate había dejado pasar. Los clasificamos así:
+
+| Servicio | Hallazgos | Origen | Resultado |
+| --- | --- | --- | --- |
+| ui, admin, checkout, orders | 0 | — | — |
+| catalog | 1 CRITICAL y 7 HIGH en `libssl3 3.0.20-1~deb12u2`, 1 HIGH en `libc6 2.36-9+deb12u14` | SO de la base `distroless/base-debian12`, que estaba porque el binario usaba cgo (driver de SQLite) | **Remediado:** driver de SQLite en Go puro, `CGO_ENABLED=0` y base `distroless/static-debian12` (sin libc ni libssl). Se quitó CVE-2026-84782 de `.trivyignore`. |
+| carts | 4 HIGH en `util-linux 2.41.5-0+deb13u1` | SO de la base `python:3.12-slim` (Debian 13), sin versión corregida | **Excepción** EXC-002 |
+
+Ningún hallazgo venía del código de la aplicación ni de sus dependencias.

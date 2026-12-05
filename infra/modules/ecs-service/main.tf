@@ -4,6 +4,58 @@ resource "aws_cloudwatch_log_group" "this" {
   retention_in_days = var.log_retention_days
 }
 
+# Cada request JSON (OBS-1) pasa a una métrica (OBS-2). El namespace lleva el ambiente
+# para que dev y test no se mezclen: los dos están en la misma cuenta.
+# CPU y memoria no salen de acá: las publica ECS (Container Insights).
+
+resource "aws_cloudwatch_log_metric_filter" "requests" {
+  name           = "${var.name}-requests"
+  log_group_name = aws_cloudwatch_log_group.this.name
+  pattern        = "{ $.message = \"request\" }"
+
+  metric_transformation {
+    name      = "Requests"
+    namespace = "Tero/${var.name_prefix}"
+    value     = "1"
+    unit      = "Count"
+    dimensions = {
+      Service = "$.service"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "errors" {
+  name           = "${var.name}-errors"
+  log_group_name = aws_cloudwatch_log_group.this.name
+  pattern        = "{ ($.message = \"request\") && ($.status >= 400) }"
+
+  metric_transformation {
+    name      = "Errors"
+    namespace = "Tero/${var.name_prefix}"
+    value     = "1"
+    unit      = "Count"
+    dimensions = {
+      Service = "$.service"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "latency" {
+  name           = "${var.name}-latency"
+  log_group_name = aws_cloudwatch_log_group.this.name
+  pattern        = "{ ($.message = \"request\") && ($.latency_ms = *) }"
+
+  metric_transformation {
+    name      = "Latency"
+    namespace = "Tero/${var.name_prefix}"
+    value     = "$.latency_ms"
+    unit      = "Milliseconds"
+    dimensions = {
+      Service = "$.service"
+    }
+  }
+}
+
 # Qué corre: imagen, recursos, variables, secretos y logs
 resource "aws_ecs_task_definition" "this" {
   family                   = "${var.name_prefix}-${var.name}"
