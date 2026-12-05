@@ -77,3 +77,17 @@ output "notifier_function_name" {
   description = "Lambda notificadora, para probarla con aws lambda invoke (SRV-2)."
   value       = module.notifications.function_name
 }
+
+output "dashboard_url" {
+  description = "Dashboard de operación del ambiente en CloudWatch (OBS-3)."
+  value       = "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/${aws_cloudwatch_dashboard.this.dashboard_name}"
+}
+
+output "alarm_names" {
+  description = "Alarmas del ambiente (OBS-4). Para la demo: aws cloudwatch set-alarm-state."
+  value = [
+    aws_cloudwatch_metric_alarm.ui_sin_hosts_sanos.alarm_name,
+    aws_cloudwatch_metric_alarm.alb_5xx.alarm_name,
+    aws_cloudwatch_metric_alarm.alb_latencia_p95.alarm_name,
+  ]
+}
