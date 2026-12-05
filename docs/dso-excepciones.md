@@ -57,7 +57,7 @@ Los hallazgos sin versión corregida no bloquean la publicación: el job usa `--
 
 ### Justificación
 
-- No hay una versión de paquete que aplique el arreglo, o la base distroless todavía no la trae y no se puede instalar adentro.
+- No hay una versión corregida de `util-linux` para instalar. El caso de `libssl3` en distroless ya no aplica: `catalog` pasó a `static-debian12`.
 - El gate sigue bloqueando todo HIGH o CRITICAL que sí tenga versión corregida y se pueda aplicar.
 - `util-linux` es un paquete esencial de Debian: no se puede quitar de la imagen. La app de `carts` no usa sus herramientas y el contenedor corre como usuario no-root (`cart`).
 
