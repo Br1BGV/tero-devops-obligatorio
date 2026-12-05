@@ -2,15 +2,15 @@
 
 La versión que corre en un ambiente es el SHA de un commit, guardado en `/tero/<env>/image_tag` y publicado en ECR. No se usa `latest` y el tag no se puede reemplazar. Volver atrás es desplegar otra vez un SHA que ya está en el registro, sin construir una imagen nueva.
 
-Los ejemplos usan `dev`. Para test o prod, cambiar el nombre del cluster (`tero-test`, `tero-prod`) y el parámetro de SSM.
+Los ejemplos usan `dev`. El workflow de Terraform lee `/tero/dev/image_tag` y aplica ese ambiente. Test y prod no salen de ese workflow.
 
 ## Cuándo usarlo
 
 Hay dos casos distintos.
 
-**La versión nueva ni siquiera arranca.** ECS tiene un circuit breaker: si las tareas nuevas no pasan el health check, vuelve solo a la task definition anterior. No hay que construir nada. Igual hay que dejar SSM y Terraform apuntando a ese SHA anterior. Si no, el próximo apply vuelve a desplegar la versión que falló.
+**La versión nueva ni siquiera arranca.** ECS tiene un circuit breaker: si las tareas nuevas no pasan el health check, vuelve solo a la task definition anterior. No hay que construir nada. SSM sigue con el SHA que falló. Los pasos de abajo lo dejan en el SHA anterior.
 
-**La versión nueva arranca, pero funciona mal.** El circuit breaker no interviene, porque las tareas están sanas. Hay que hacer el rollback a mano, con los pasos de abajo.
+**La versión nueva arranca, pero funciona mal.** El circuit breaker no interviene, porque las tareas están sanas. Los pasos son los mismos.
 
 ## 1. Anotar la versión actual y la anterior
 
@@ -34,33 +34,46 @@ done
 
 Si alguno responde que la imagen no existe, no se puede volver a ese SHA: el ciclo de vida de ECR solo guarda las últimas 10 imágenes de cada repositorio.
 
-## 2. Desplegar ese SHA
+## 2. Primero SSM, después el workflow
 
-Desde `infra/`, con las credenciales del lab vigentes:
+La infra la aplica el pipeline. A mano, en el camino normal, no se hace `terraform apply`. Primero se guarda el SHA anterior. El workflow lee ese parámetro (`TF_VAR_image_tag`) y despliega justo esa versión, así SSM y lo que queda corriendo no se separan.
 
 ```bash
-cd infra
-terraform init -input=false -backend-config=envs/dev.backend.hcl
-terraform apply -input=false -auto-approve \
-  -var-file=envs/dev.tfvars \
-  -var="image_tag=${ANTERIOR}"
+aws ssm put-parameter --name /tero/dev/image_tag --type String \
+  --value "$ANTERIOR" --overwrite
 ```
 
-El plan tiene que limitarse a una revisión nueva de las seis task definitions, con la imagen `…/tero/<servicio>:${ANTERIOR}`. Si aparece otro cambio, no aplicar.
+Si las credenciales del lab están vencidas:
 
-Esperar a que las seis tareas nuevas reemplacen a las viejas:
+```bash
+lab-login --github
+```
+
+Después, en GitHub: **Actions → Terraform → Run workflow → main**.
+
+Cuando el apply termine:
 
 ```bash
 aws ecs wait services-stable --cluster tero-dev \
   --services ui admin catalog carts checkout orders
 ```
 
-Recién entonces actualizar el registro, para que un apply posterior no vuelva a la versión mala:
+### Plan B, si GitHub Actions no anda
+
+Desde `infra/`, mirar el plan antes de aplicar. Si aparece otro cambio además de la imagen de los seis servicios, no aplicar.
 
 ```bash
-aws ssm put-parameter --name /tero/dev/image_tag --type String \
-  --value "$ANTERIOR" --overwrite
+cd infra
+terraform init -input=false -backend-config=envs/dev.backend.hcl
+terraform plan -input=false \
+  -var-file=envs/dev.tfvars \
+  -var="image_tag=${ANTERIOR}"
+terraform apply -input=false \
+  -var-file=envs/dev.tfvars \
+  -var="image_tag=${ANTERIOR}"
 ```
+
+El `apply` usa el mismo SHA que ya quedó en SSM. Después, el `aws ecs wait` de arriba.
 
 ## 3. Comprobar que quedó esa versión
 
@@ -74,7 +87,7 @@ for svc in ui admin catalog carts checkout orders; do
 done
 ```
 
-Las seis líneas tienen que terminar en `:ANTERIOR`. Después, contra la URL pública de la tienda:
+Las seis líneas tienen que terminar en `:ANTERIOR`. Después, desde `infra/`, contra la URL pública de la tienda. Si viniste por el workflow y esa carpeta no está inicializada: `terraform init -input=false -backend-config=envs/dev.backend.hcl`.
 
 ```bash
 ALB_URL="$(terraform output -raw alb_url)"
@@ -86,7 +99,8 @@ npx --yes newman@6 run ../tests/newman/flujo-compra.postman_collection.json --en
 
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
-| `ImageNotFound` al aplicar | Ese SHA ya no está en ECR | Elegir el SHA anterior que sí exista en los seis repositorios |
+| `ImageNotFound` al aplicar | Ese SHA ya no está en ECR | Elegir el SHA anterior que sí exista en los seis repositorios y repetir desde el paso 2 |
+| El paso *Credenciales del Learner Lab* falla | Los secrets de GitHub vencieron | `lab-login --github` y volver a correr el workflow |
 | `services-stable` no termina | El circuit breaker revirtió el despliegue | Ver los eventos del servicio. La imagen elegida no arranca |
-| El apply siguiente vuelve a la versión mala | SSM sigue con el SHA nuevo | Repetir el `put-parameter` del paso 2 |
+| El plan local muestra más que el cambio de imagen | Hay otro cambio de infra pendiente | No aplicar. Resolver ese cambio por el pipeline |
 | Newman falla y las imágenes sí son las anteriores | El fallo no era la versión | El rollback ya está hecho. Seguir con los logs en `/tero-dev/<servicio>` |
