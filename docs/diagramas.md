@@ -196,12 +196,13 @@ flowchart TB
     subgraph ci3["CI-3 · ci.yml después de publish"]
         direction TB
         applyDev["apply Dev<br/>mismo SHA"]
-        newman{"Newman contra alb_url<br/>flujo de compra"}
+        newman{"Newman contra alb_url de Dev<br/>flujo de compra"}
         aprobacionTest{"Aprobación manual<br/>Environment test"}
         applyTest["apply Test<br/>mismo SHA"]
+        newmanTest{"Newman contra alb_url de Test<br/>flujo de compra"}
         aprobacionProd{"Aprobación manual<br/>Environment prod"}
         applyProd["apply Prod<br/>mismo SHA"]
-        applyDev --> newman -->|pasa| aprobacionTest --> applyTest --> aprobacionProd --> applyProd
+        applyDev --> newman -->|pasa| aprobacionTest --> applyTest --> newmanTest -->|pasa| aprobacionProd --> applyProd
     end
 
     ecr -.-> applyDev
@@ -219,9 +220,10 @@ Cómo leerlo:
 - **La infraestructura la aplica el pipeline.** En el PR solo hay plan; el apply corre después
   del merge y usa el mismo plan que se generó en ese run.
 - **CI-3 promueve el SHA publicado.** Después del push a ECR despliega Dev y corre Newman
-  contra esa tienda. Si pasa, Test y Prod esperan cada uno la aprobación de su Environment
-  y aplican el mismo SHA, sin construir de nuevo. El revisor de Test es por el costo del
-  Learner Lab; el gate de calidad entre Dev y Test sigue siendo Newman.
+  contra esa tienda. Si pasa, Test espera la aprobación de su Environment, aplica el mismo SHA
+  y Newman corre de nuevo, ahora contra Test. Solo si pasa, Prod espera su aprobación y aplica
+  el mismo SHA, sin construir de nuevo. Las aprobaciones se suman a las pruebas: el gate de
+  calidad entre ambientes es siempre Newman.
 
 ## 3. Modelo de ramificación: GitHub Flow
 

@@ -278,9 +278,36 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
 
+  newman-test:
+    name: Quality gate Test
+    needs: deploy-test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Esperar el catálogo
+        env:
+          BASE_URL: ${{ needs.deploy-test.outputs.alb_url }}
+        run: |
+          for i in $(seq 1 40); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/api/catalog/products?size=1" || true)"
+            if [ "$code" = "200" ]; then
+              echo "base_url=${BASE_URL}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "catalog respondió ${code}, intento ${i}"
+            sleep 15
+          done
+          echo "El catálogo no respondió en ${BASE_URL}"
+          exit 1
+
+      - name: Flujo de compra
+        run: npx --yes newman@6 run tests/newman/flujo-compra.postman_collection.json --env-var "baseUrl=${base_url}"
+
   deploy-prod:
     name: Deploy Prod
-    needs: deploy-test
+    needs: newman-test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     uses: ./.github/workflows/deploy.yml
     with:

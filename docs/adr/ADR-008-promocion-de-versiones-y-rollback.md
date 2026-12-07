@@ -28,8 +28,11 @@ credenciales del lab vencen en 4 horas.
    los seis corren el SHA nuevo**.
 4. **Gates entre ambientes:** Dev se despliega solo. **Newman** corre el flujo de compra contra la
    tienda de Dev: si falla, no se promueve. Test y Prod se promueven a mano, cada uno con un
-   revisor obligatorio en su Environment de GitHub. En Prod lo pide la letra; en Test lo pusimos
-   para no levantar sin querer un ambiente que cuesta lo mismo que dev.
+   revisor obligatorio en su Environment de GitHub; en Test lo pusimos para no levantar sin
+   querer un ambiente que cuesta lo mismo que dev. Después de desplegar Test, **Newman vuelve a
+   correr contra la tienda de Test**, y Prod depende de ese job: si falla, la aprobación de Prod
+   ni siquiera se ofrece. Así ningún ambiente recibe un artefacto que no pasó las pruebas en el
+   anterior, y la aprobación manual se suma a las pruebas en vez de reemplazarlas.
 5. **Rollback en dos niveles:**
    - automático: el *circuit breaker* de ECS vuelve a la versión anterior si la nueva no arranca;
    - manual ([runbook](../runbooks/rollback.md)): se escribe el SHA anterior en SSM y se corre el
