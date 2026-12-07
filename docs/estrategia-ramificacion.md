@@ -68,6 +68,6 @@ Configuradas en GitHub (Settings → Branches → Branch protection rules):
 | Aprobación del Environment `test` | El mismo SHA a Test, sin reconstruir          | Test             |
 | Aprobación del Environment `prod` | El mismo SHA a Prod, sin reconstruir          | Prod             |
 
-La imagen se construye una sola vez y se promueve entre ambientes por su digest. Esto es lo
+La imagen se construye una sola vez y se promueve entre ambientes por su tag, que es el SHA del commit y no se puede pisar porque ECR es inmutable. Esto es lo
 que permite responder con certeza qué versión está corriendo, que es una de las
 observaciones del auditor.
