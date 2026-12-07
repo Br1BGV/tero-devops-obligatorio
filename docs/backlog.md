@@ -22,7 +22,7 @@ Condicionan varias tareas, conviene tenerlas presentes antes de estimar:
 | Credenciales temporales que rotan en cada sesión | Hay que refrescar los secrets de AWS en GitHub al empezar cada jornada. No se puede usar OIDC. |
 | No se pueden crear roles ni políticas de IAM | Terraform debe *consumir* LabRole con un data source, nunca crearlo. |
 | El laboratorio se apaga al cerrar la sesión | Los despliegues deben ser rápidos de recrear. Juega a favor en la defensa. |
-| Presupuesto acotado (~USD 100) | Evitar NAT Gateway y EKS. Fargate en subnets públicas. |
+| Presupuesto acotado (USD 50 del Learner Lab) | Evitar NAT Gateway y EKS. Fargate en subnets públicas. |
 | Región restringida | Trabajar siempre en us-east-1. |
 
 ---
@@ -31,9 +31,9 @@ Condicionan varias tareas, conviene tenerlas presentes antes de estimar:
 
 | ID | Tarea | Criterio de terminado |
 |---|---|---|
-| SETUP-1 | Inscribir el equipo en Gestión y en la planilla de alumnos | Los 3 integrantes figuran inscriptos |
-| SETUP-2 | Instalar el toolchain en las 3 máquinas: Docker, Go, Terraform, AWS CLI, GitHub CLI | docker compose up levanta Tero en las 3 |
-| SETUP-3 | Verificar acceso al Learner Lab y documentar cómo obtener las credenciales | Procedimiento escrito, los 3 pudieron entrar |
+| SETUP-1 | Inscribir el equipo en Gestión y en la planilla de alumnos | Los 2 integrantes figuran inscriptos |
+| SETUP-2 | Instalar el toolchain en las 2 máquinas: Docker, Go, Terraform, AWS CLI, GitHub CLI | docker compose up levanta Tero en las 2 |
+| SETUP-3 | Verificar acceso al Learner Lab y documentar cómo obtener las credenciales | Procedimiento escrito, los 2 pudimos entrar |
 
 ## Git y colaboración
 
@@ -119,4 +119,4 @@ Condicionan varias tareas, conviene tenerlas presentes antes de estimar:
 | DOC-2 | Diagramas de arquitectura, de pipeline CI/CD y de branching model | Los tres incluidos en la documentación |
 | DOC-3 | ADRs, lecciones aprendidas y declaración de uso de IA generativa | Según exige la letra |
 | DOC-4 | Capturas del tablero en los tres momentos | Inicio, mitad y cierre |
-| DOC-5 | Armar el ZIP de entrega y ensayar la defensa | ZIP de menos de 40 MB subido antes del 07/12 a las 21:00; los 3 ensayaron |
+| DOC-5 | Armar el ZIP de entrega y ensayar la defensa | ZIP de menos de 40 MB subido antes del 07/12 a las 21:00; los 2 ensayamos |

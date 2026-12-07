@@ -50,13 +50,14 @@ artefacto ya validado.
 
 ## Reglas de protección sobre `main`
 
-Configuradas en GitHub (Settings → Branches → Branch protection rules):
+Configuradas en GitHub (Settings → Branches → Branch protection rules, regla `main`):
 
 - Prohibido el push directo a `main`; todo entra por Pull Request.
-- Mínimo una aprobación de un revisor **distinto del autor**.
-- Los checks de CI (tests, análisis de calidad, SCA, SAST, detección de secretos) deben pasar
-  antes de habilitar el merge.
+- Mínimo una aprobación. GitHub no deja que el autor apruebe su propio PR, así que la
+  aprobación es siempre de un revisor **distinto del autor**.
 - Se descartan las aprobaciones si se pushean commits nuevos al PR.
+- Los checks de `ci.yml` (build, tests, Calidad y SAST, Secretos y Dependencias) tienen que
+  pasar, y la rama tiene que estar actualizada con `main`, antes de habilitar el merge.
 
 ## Relación con el pipeline
 

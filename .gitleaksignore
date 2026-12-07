@@ -1,5 +1,6 @@
-# Excepcion historica:
-# fingerprints asociados a hallazgos del commit inicial 56fd8cb
+# Excepciones de Gitleaks (formato: un fingerprint por línea).
 #
-# Nota: completar esta lista con los fingerprints exactos que devuelve Gitleaks
-# en el reporte baseline del repositorio.
+# Hoy no hay ninguna: Gitleaks corre en CI (job "Secretos") sobre toda la historia del
+# repositorio y no encuentra secretos. Si en el futuro hubiera un falso positivo, se agrega
+# acá su fingerprint (lo muestra el reporte de Gitleaks) junto con un comentario que explique
+# por qué no es un secreto real.
