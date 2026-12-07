@@ -1,7 +1,6 @@
 # ADR-005: ALB interno para la comunicación entre microservicios
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-12-03
 - **Tarjetas:** IAC-3, IAC-8
 
 ## Contexto

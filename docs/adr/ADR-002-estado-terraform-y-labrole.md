@@ -1,7 +1,6 @@
 # ADR-002: Estado remoto de Terraform y uso de LabRole
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-11-27
 - **Tarjeta:** IAC-1
 
 ## Contexto
@@ -10,7 +9,7 @@ Toda la infraestructura se define con Terraform y la pueden aplicar dos integran
 
 ## Decisión 1: estado remoto en S3, uno por ambiente
 
-- Bucket `tero-tfstate`, creado con `infra/bootstrap/create-state-bucket.sh` (único recurso fuera de Terraform: Terraform necesita el bucket antes de poder guardar su propio estado).
+- Bucket `tero-tfstate-<ID de cuenta>`, creado con `infra/bootstrap/create-state-bucket.sh` (único recurso fuera de Terraform: Terraform necesita el bucket antes de poder guardar su propio estado).
 - Un archivo de estado por ambiente (`tero/<env>/terraform.tfstate`), con backend de configuración parcial (`envs/<env>.backend.hcl`).
 - Versionado, cifrado SSE-S3 (AES256) y acceso público bloqueado.
 - Bloqueo con `use_lockfile` (Terraform >= 1.10).

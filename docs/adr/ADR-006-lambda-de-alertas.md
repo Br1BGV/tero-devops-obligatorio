@@ -1,7 +1,6 @@
 # ADR-006: Lambda de alertas de seguridad y operación
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-12-04
 - **Tarjetas:** SRV-1, SRV-2 (se integra con OBS-4)
 
 ## Contexto
@@ -58,3 +57,8 @@ Una **Lambda notificadora** por ambiente (`tero-<env>-notifier`, Python 3.12), d
 - Demostración de punta a punta (SRV-2): `aws lambda invoke` con los eventos de ejemplo de
   `infra/modules/notifications/lambda/eventos/` y `aws cloudwatch set-alarm-state` sobre una
   alarma real. Ver `infra/README.md`.
+- **Resultado (04 y 05/12):** al publicar `20e5e31` llegaron los avisos de hallazgos de ECR de
+  `carts` y `catalog`, que llevaron a remediar catalog y a registrar la excepción de carts (PR #43).
+  El 05/12, `set-alarm-state` sobre `tero-dev-alb-5xx` generó el mail de alarma (21:18:50 UTC) y
+  el de resolución (21:19:09 UTC), los dos con el link al runbook. Al bajar las tareas a 0 llegó el
+  aviso de `tero-dev-ui-sin-hosts-sanos` unos 5 minutos después, como se esperaba.

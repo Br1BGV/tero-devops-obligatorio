@@ -1,7 +1,6 @@
 # ADR-004: Gestión de secretos en la nube
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-11-30
 - **Tarjeta:** SEC-2
 
 ## Contexto
