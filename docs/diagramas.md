@@ -54,9 +54,25 @@ flowchart LR
         ecr[("ECR tero/*<br/>tag = SHA del commit")]
         secrets["Secrets Manager<br/>credenciales de RDS<br/>tero-{env}/admin"]
         ssm["SSM Parameter Store<br/>/tero/{env}/image_tag"]
-        logs["CloudWatch Logs<br/>/tero-{env}/{servicio}"]
         s3[("S3 tero-tfstate-…<br/>estado de Terraform")]
+
+        subgraph obs["Observabilidad · CloudWatch (ADR-007)"]
+            direction TB
+            logs["CloudWatch Logs<br/>/tero-{env}/{servicio}<br/>logs JSON"]
+            metricas["Métricas<br/>AWS/ECS · Container Insights · ALB<br/>Tero/tero-{env}: Requests, Errors, Latency<br/>(metric filters sobre los logs)"]
+            dashboard["Dashboard tero-{env}"]
+            alarmas["Alarmas<br/>ui-sin-hosts-sanos · alb-5xx<br/>alb-latencia-p95"]
+        end
+
+        subgraph srv["Serverless · notificaciones (ADR-006)"]
+            direction TB
+            eb["EventBridge<br/>ecs-tareas-fallidas · alarmas<br/>ecr-hallazgos (un solo ambiente)"]
+            lambda["Lambda tero-{env}-notifier<br/>Python"]
+            sns["SNS tero-{env}-alertas"]
+        end
     end
+
+    equipo([Equipo · mail])
 
     cliente -->|HTTP :80| igw
     operador -->|HTTP :8081| igw
@@ -81,6 +97,19 @@ flowchart LR
     ecs -.->|"pull de imágenes (IP pública)"| ecr
     ecs -.->|secretos inyectados al arrancar| secrets
     ecs -.->|logs awslogs| logs
+
+    logs -->|metric filters| metricas
+    ecs -.->|CPU, memoria, red| metricas
+    alb -.->|hosts sanos, 5xx, latencia| metricas
+    metricas --> dashboard
+    metricas --> alarmas
+
+    ecs -.->|tarea detenida por error| eb
+    alarmas -->|cambio a ALARM / OK| eb
+    ecr -.->|resultado del scan| eb
+    eb --> lambda
+    lambda -->|mensaje legible| sns
+    sns -->|suscripción email| equipo
 ```
 
 Puntos que conviene saber leer en el diagrama:
@@ -99,6 +128,16 @@ Puntos que conviene saber leer en el diagrama:
   (ADR-004).
 - **Qué versión corre.** La task definition usa la imagen `tero/{servicio}:{SHA}` y el SHA sale
   del parámetro `/tero/{env}/image_tag`.
+- **Observabilidad.** Los seis servicios escriben logs JSON en CloudWatch Logs. De esos logs
+  salen, con metric filters, las métricas de aplicación (`Requests`, `Errors`, `Latency` en el
+  namespace `Tero/tero-{env}`); las de infraestructura vienen de ECS, Container Insights y el
+  ALB. El dashboard `tero-{env}` junta las dos. Las tres alarmas no tienen `alarm_actions`:
+  sus cambios de estado los toma EventBridge (ADR-007, runbook en `docs/runbooks/alertas.md`).
+- **Serverless.** EventBridge tiene tres reglas: tareas de ECS que no arrancan o se caen,
+  cambios de estado de las alarmas del ambiente y resultados del escaneo de ECR (esta última
+  activa en un solo ambiente, porque ECR es compartido). Las tres disparan la Lambda
+  `tero-{env}-notifier`, que arma un mensaje legible y lo publica en el tópico SNS
+  `tero-{env}-alertas`, suscrito por mail. El propósito y la demo están en ADR-006.
 - **Reglas de los security groups.** ALB público: 80 y 8081 desde internet. ALB interno:
   9001-9004 desde la VPC. ECS: 8080 desde los dos ALB y desde sí mismo. RDS: 5432 desde
   ECS. Redis: 6379 desde ECS.
