@@ -190,7 +190,7 @@ La tienda queda en `alb_url` y el panel en el mismo host, puerto 8081.
 1. Rama `feature/<tarea>` desde `main`, cambios y PR.
 2. En el PR corren CI (build, pruebas, calidad, seguridad) y, si cambia `infra/`, el plan de Terraform. Otro integrante revisa y aprueba.
 3. Al mergear a `main`, el pipeline publica las imágenes con el SHA del commit, despliega **dev** y corre Newman contra la tienda.
-4. Si Newman pasa, el run queda esperando aprobación para **test**. Con la aprobación, despliega test con el mismo SHA; después espera aprobación para **prod** y lo despliega igual.
+4. Si Newman pasa, el run queda esperando aprobación para **test**. Con la aprobación, despliega test con el mismo SHA y vuelve a correr Newman contra esa tienda. Si pasa, espera aprobación para **prod** y lo despliega igual.
 
 Las credenciales del lab tienen que estar vigentes antes de mergear (paso 1). Si un apply falla, no se usa *Re-run*: el plan guardado queda viejo. Se corrige y se corre de nuevo.
 
@@ -280,7 +280,9 @@ Definido como código en [.github/workflows](.github/workflows). El diagrama com
 | Publicación | ECR, tag = SHA del commit, inmutable | — |
 | Deploy dev | Terraform + `services-stable` + verificación de la versión | el apply falla o algún servicio no queda en el SHA |
 | Quality gate dev | Newman contra la tienda desplegada | falla el flujo de compra: no se promueve |
-| Deploy test / prod | Mismo SHA, aprobación manual en cada Environment | un revisor no aprueba |
+| Deploy test | Mismo SHA, aprobación manual en el Environment `test` | un revisor no aprueba |
+| Quality gate test | Newman contra la tienda de test | falla el flujo de compra: Prod no se ofrece |
+| Deploy prod | Mismo SHA, aprobación manual en el Environment `prod` | un revisor no aprueba |
 
 Las etapas de build a imagen corren en cada PR; publicación y despliegue, solo al integrar a `main`. La infraestructura tiene su propio workflow ([terraform.yml](.github/workflows/terraform.yml)): `fmt`, `validate` y `plan` en cada PR que toca `infra/`, y `apply` al integrar.
 
