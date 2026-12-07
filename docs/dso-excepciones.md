@@ -1,45 +1,33 @@
 # Excepciones DevSecOps (DSO)
 
-## EXC-001 — Hallazgos de Gitleaks en historial inicial
+## EXC-001 — Credenciales en el historial inicial (cerrada)
 
 ### Contexto
 
-El commit inicial (`56fd8cb`) incluyó credenciales de desarrollo que ya fueron removidas en
-commits posteriores. Como esas cadenas siguen presentes en el historial git, Gitleaks puede
-detectarlas al escanear todo el repositorio.
+El commit inicial del repositorio (`56fd8cb`) traía contraseñas de desarrollo escritas en
+`docker-compose.yml` y en el README. SEC-1 las sacó: hoy salen de un `.env` que no se versiona
+y, en AWS, de Secrets Manager (ADR-004). Siguen en el historial de git.
 
 ### Decisión
 
-Se acepta una excepción acotada para esos hallazgos históricos y se documenta en
-`.gitleaksignore`. La excepción aplica solo al material legado del commit inicial y no habilita
-ignorar hallazgos nuevos.
+No reescribir el historial. Al integrar Gitleaks en CI sobre todo el historial (DSO-1), no
+reportó esos valores: son contraseñas simples que sus reglas no clasifican como secretos. Por
+eso no hizo falta ninguna entrada en `.gitleaksignore`, que queda sin excepciones.
 
 ### Justificación
 
-- Reescribir historial no aporta valor funcional para la entrega actual.
-- Los secretos vigentes no se almacenan en el repositorio.
-- Los valores sensibles operativos se gestionan en AWS SSM Parameter Store.
+- Esas contraseñas no se usan en ningún ambiente: en AWS las credenciales de RDS las genera y
+  rota AWS, y las del admin las genera Terraform.
+- Reescribir el historial rompería las referencias de los PRs y no protege nada que siga vigente.
 
 ### Controles compensatorios
 
-- Gitleaks se mantiene activo en CI para bloquear nuevos secretos.
-- Cualquier fingerprint nuevo debe tratarse como incidente y corregirse en código.
-- Revisión manual en PR para cambios de `docker-compose`, `.env`, Terraform y workflows.
-
-### Implementación en pipeline
-
-El workflow `security-ci.yml` ejecuta en cada PR/push a `main`:
-
-- `gitleaks` para detección de secretos expuestos.
-- `trivy` en modo filesystem para SCA de dependencias.
-- `semgrep` para SAST sobre código de aplicación e infraestructura.
-
-Los tres jobs fallan el pipeline cuando detectan hallazgos según su criterio configurado.
-
-### Alcance IaC
-
-Para cumplir con IaC por ambiente, el repositorio versiona `infra/envs/*.tfvars` solo con
-parámetros no sensibles. Los secretos quedan fuera de esos archivos y se referencian desde SSM.
+- Gitleaks corre en cada PR y en cada push a `main`, sobre todas las ramas y todo el historial,
+  y falla el build ante cualquier hallazgo (ADR-010). Se probó con un PR que agregaba una clave
+  de AWS falsa: el job falló y la imagen no se publicó.
+- Un falso positivo nuevo se agrega a `.gitleaksignore` con su fingerprint y una justificación.
+- La revisión de cada PR mira los cambios en `docker-compose.yml`, `.env.example`, Terraform y
+  los workflows.
 
 ## EXC-002 — Paquetes del sistema sin versión corregida
 

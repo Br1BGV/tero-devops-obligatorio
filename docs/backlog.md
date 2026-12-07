@@ -48,7 +48,7 @@ Condicionan varias tareas, conviene tenerlas presentes antes de estimar:
 | ID | Tarea | Criterio de terminado |
 |---|---|---|
 | SEC-1 | Sacar los secretos del repo: .env, .gitignore, .env.example y los defaults del admin | Nada arranca con credenciales por defecto ✅ |
-| SEC-2 | Secretos en la nube: GitHub Secrets para AWS y SSM Parameter Store para la aplicación | Las tareas ECS leen desde SSM |
+| SEC-2 | Secretos en la nube: GitHub Secrets para AWS y Secrets Manager para la aplicación | Las tareas ECS reciben los secretos desde Secrets Manager (ADR-004) |
 | SEC-3 | Runbook de rotación de credenciales | Documentado — *lo piden en la defensa* |
 
 ## Containerización
@@ -108,7 +108,7 @@ Condicionan varias tareas, conviene tenerlas presentes antes de estimar:
 |---|---|---|
 | CI-1 | Workflow de CI en cada PR: build, tests, calidad y seguridad | Corre sobre los seis servicios |
 | CI-2 | Build y push de imágenes a ECR con tag inmutable | La versión en ejecución es identificable |
-| CI-3 | Despliegue a Dev, Test y Prod con quality gates y aprobación manual en Prod | Promoción por digest, sin reconstruir |
+| CI-3 | Despliegue a Dev, Test y Prod con quality gates y aprobación manual en Test y Prod | Se promueve el mismo SHA, sin reconstruir |
 | CI-4 | Runbook de rollback a la versión anterior | Probado — *lo piden en la defensa* |
 
 ## Documentación y entrega

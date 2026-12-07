@@ -5,8 +5,7 @@ ramificación. Están en Mermaid para que GitHub los dibuje directamente y para 
 actualicen en el mismo PR que cambia lo que describen.
 
 Convención: `{env}` es `dev`, `test` o `prod`. Las líneas punteadas son tráfico de
-plataforma (imágenes, secretos, logs) o pasos todavía planificados, según se aclara en cada
-diagrama.
+plataforma (imágenes, secretos, logs, métricas y eventos), según se aclara en cada diagrama.
 
 ## 1. Arquitectura en AWS (un ambiente)
 
