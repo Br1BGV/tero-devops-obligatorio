@@ -33,7 +33,7 @@ El escaneo local de las seis imágenes, con los mismos flags del workflow, termi
 
 | ID | Hallazgo | Por qué no se remedia ahora | Control |
 | --- | --- | --- | --- |
-| EXC-001 | Gitleaks detecta credenciales de desarrollo del commit inicial `56fd8cb` | Esas cadenas ya no están en el árbol, pero siguen en el historial. Reescribirlo no aporta a la entrega. | `.gitleaksignore` cubre solo esos fingerprints. Un secreto nuevo sigue fallando el build. |
+| EXC-001 (cerrada) | Credenciales de desarrollo del commit inicial `56fd8cb` que siguen en el historial | Ya no están en el árbol ni se usan en ningún ambiente. Gitleaks no las reporta, así que no hizo falta ninguna excepción. | `.gitleaksignore` sin entradas. Un secreto nuevo sigue fallando el build. |
 | EXC-002 | CVE HIGH de Debian 13 marcados `affected` y sin versión corregida; por ejemplo, 4 HIGH en `util-linux 2.41.5-0+deb13u1` de `carts` | No hay paquete corregido que instalar. `util-linux` es esencial y no se puede quitar. | `--ignore-unfixed` para los que no tienen parche. Cualquier otro HIGH o CRITICAL con parche falla el job. `apt-get upgrade` en cada build. Mail de ECR por cada hallazgo (SRV-1). |
 
 La publicación a ECR corre en el job Publicar de `ci.yml`, solo al integrar a `main`. Ese job espera a que pasen build, tests, Semgrep, Gitleaks y Trivy filesystem, vuelve a construir la imagen, la escanea y recién entonces hace el push. El tag es el SHA del commit. No se publica `latest`. Un HIGH o CRITICAL con parche deja la imagen fuera del registry.
